@@ -35,12 +35,12 @@ export const CALLING_CODES: readonly CallingCodeEntry[] = [
   { countryCode: "BH", callingCode: "973", countryName: "Bahrain", mobileDigits: 8 },
   { countryCode: "OM", callingCode: "968", countryName: "Oman", mobileDigits: 8 },
   { countryCode: "GB", callingCode: "44", countryName: "United Kingdom", mobileDigits: 10 },
-  { countryCode: "US", callingCode: "1", countryName: "United States", mobileDigits: 10 },
   { countryCode: "FR", callingCode: "33", countryName: "France", mobileDigits: 9 },
   { countryCode: "DE", callingCode: "49", countryName: "Germany", mobileDigits: 10 },
-  { countryCode: "IN", callingCode: "91", countryName: "India", mobileDigits: 10 },
   { countryCode: "PK", callingCode: "92", countryName: "Pakistan", mobileDigits: 10 },
   { countryCode: "IR", callingCode: "98", countryName: "Iran", mobileDigits: 10 },
+  { countryCode: "MA", callingCode: "212", countryName: "Morocco", mobileDigits: 9 },
+  { countryCode: "TN", callingCode: "216", countryName: "Tunisia", mobileDigits: 8 },
 ];
 
 export function findCallingCodeEntry(countryCode: string): CallingCodeEntry | undefined {

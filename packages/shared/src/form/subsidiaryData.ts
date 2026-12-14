@@ -518,6 +518,7 @@ const REFERENCE_SUBSIDIARY_DETAIL: Readonly<Record<string, readonly SubsidiaryCo
       "countryCode": "IQ",
       "countryName": {
         "ar_IQ": "العراق",
+        "ar_JO": "العراق",
         "ku_IQ": "عێراق"
       }
     },
@@ -525,22 +526,18 @@ const REFERENCE_SUBSIDIARY_DETAIL: Readonly<Record<string, readonly SubsidiaryCo
       "callingCode": "962",
       "countryCode": "JO",
       "countryName": {
-        "en_JO": "Jordan"
+        "en_JO": "Jordan",
+        "en_LB": "Jordan",
+        "ar_JO": "الأردن",
+        "ar_IQ": "الأردن"
       }
     },
     {
       "callingCode": "961",
       "countryCode": "LB",
       "countryName": {
-        "en_LB": "Lebanon"
-      }
-    },
-    {
-      "callingCode": "963",
-      "countryCode": "SY",
-      "countryName": {
-        "en_GB": "Syria",
-        "fr_FR": "Syrie"
+        "en_LB": "Lebanon",
+        "en_JO": "Lebanon"
       }
     }
   ],
@@ -563,6 +560,7 @@ const REFERENCE_SUBSIDIARY_DETAIL: Readonly<Record<string, readonly SubsidiaryCo
       "callingCode": "212",
       "countryCode": "MA",
       "countryName": {
+        "en_GB": "Morocco",
         "fr_MA": "Maroc"
       }
     },

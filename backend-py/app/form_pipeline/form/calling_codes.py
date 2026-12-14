@@ -33,12 +33,12 @@ CALLING_CODES: tuple[CallingCodeEntry, ...] = (
     CallingCodeEntry("BH", "973", "Bahrain", 8),
     CallingCodeEntry("OM", "968", "Oman", 8),
     CallingCodeEntry("GB", "44", "United Kingdom", 10),
-    CallingCodeEntry("US", "1", "United States", 10),
     CallingCodeEntry("FR", "33", "France", 9),
     CallingCodeEntry("DE", "49", "Germany", 10),
-    CallingCodeEntry("IN", "91", "India", 10),
     CallingCodeEntry("PK", "92", "Pakistan", 10),
     CallingCodeEntry("IR", "98", "Iran", 10),
+    CallingCodeEntry("MA", "212", "Morocco", 9),
+    CallingCodeEntry("TN", "216", "Tunisia", 8),
 )
 
 
