@@ -44,11 +44,15 @@ const AUTO_POPULATE_CONTROL_TYPES = new Set(["radio", "checkbox", "dropdown"]);
  * `callingCodes.ts`) rather than the real, org-specific Samsung tables in
  * `subsidiaryData.ts`. The shared `countries` fallback list becomes the default
  * `"BUILDER"` entry; any locale with its own `countriesByLocale` override (see
- * `resolveMobileNumberCountries`) gets a dedicated `"BUILDER_<locale>"` entry instead,
- * so e.g. a dual-country subsidiary can show only Israel's calling code to he_IL
- * visitors and only Palestine's to ar_PS visitors rather than the same combined list
- * under both. A locale with no override, or whose own country isn't configured at
- * all, still maps to the shared default key instead of an undefined-subsidiary lookup.
+ * `resolveMobileNumberCountries`) gets a `"BUILDER_<locale>"` entry instead, so e.g. a
+ * dual-country subsidiary can show only Israel's calling code to he_IL visitors and
+ * only Palestine's to ar_PS visitors rather than the same combined list under both.
+ * Locales whose overrides resolve to the exact same country list (e.g. a 5-locale
+ * SELV-style form where en_JO/en_LB both want `[JO, LB]`) share that one entry rather
+ * than each getting a byte-identical copy keyed by its own locale — keeping the table
+ * at one key per *distinct* list, not one per overridden locale. A locale with no
+ * override, or whose own country isn't configured at all, still maps to the shared
+ * default key instead of an undefined-subsidiary lookup.
  *
  * Each country's name is resolved per-locale via `resolveCountryName` — real Samsung
  * translations (subsidiaryData.ts, sourced from Final_forms_format's master
@@ -83,17 +87,27 @@ function buildBuilderSubsidiaryTables(
     if (entry) countrySubsidiary[entry.countryCode] = BUILDER_SUBSIDIARY_KEY;
   }
 
+  // Locales whose own override resolves to the exact same country list (e.g. en_JO
+  // and en_LB both wanting [JO, LB]) share one "BUILDER_<locale>" entry instead of
+  // each getting a byte-identical copy keyed by its own locale — keyed by the
+  // resolved list itself so the grouping is correct regardless of iteration order.
+  const keyByResolvedList = new Map<string, string>();
   for (const locale of locales) {
     const localeCountry = locale.code.split("_")[1];
     if (!localeCountry) continue;
     const resolved = resolveMobileNumberCountries(field, locale.code);
-    if (resolved !== field.countries) {
-      const key = `${BUILDER_SUBSIDIARY_KEY}_${locale.code}`;
-      subsidiaryDetail[key] = buildEntries(resolved);
-      countrySubsidiary[localeCountry] = key;
-    } else if (!countrySubsidiary[localeCountry]) {
-      countrySubsidiary[localeCountry] = BUILDER_SUBSIDIARY_KEY;
+    if (resolved === field.countries) {
+      if (!countrySubsidiary[localeCountry]) countrySubsidiary[localeCountry] = BUILDER_SUBSIDIARY_KEY;
+      continue;
     }
+    const resolvedListKey = [...resolved].sort().join(",");
+    let key = keyByResolvedList.get(resolvedListKey);
+    if (!key) {
+      key = `${BUILDER_SUBSIDIARY_KEY}_${locale.code}`;
+      keyByResolvedList.set(resolvedListKey, key);
+      subsidiaryDetail[key] = buildEntries(resolved);
+    }
+    countrySubsidiary[localeCountry] = key;
   }
 
   return { countrySubsidiary, subsidiaryDetail };

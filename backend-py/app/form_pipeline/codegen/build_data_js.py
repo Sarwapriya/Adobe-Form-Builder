@@ -88,18 +88,27 @@ def _build_builder_subsidiary_tables(
         if entry:
             country_subsidiary[entry.countryCode] = _BUILDER_SUBSIDIARY_KEY
 
+    # Locales whose own override resolves to the exact same country list (e.g.
+    # en_JO and en_LB both wanting [JO, LB]) share one "BUILDER_<locale>" entry
+    # instead of each getting a byte-identical copy keyed by its own locale.
+    key_by_resolved_list: dict[str, str] = {}
     for locale in locales:
         parts = locale.code.split("_")
         locale_country = parts[1] if len(parts) > 1 else None
         if not locale_country:
             continue
         resolved = resolve_mobile_number_countries(field, locale.code)
-        if resolved is not field.countries:
+        if resolved is field.countries:
+            if not country_subsidiary.get(locale_country):
+                country_subsidiary[locale_country] = _BUILDER_SUBSIDIARY_KEY
+            continue
+        resolved_list_key = ",".join(sorted(resolved))
+        key = key_by_resolved_list.get(resolved_list_key)
+        if key is None:
             key = f"{_BUILDER_SUBSIDIARY_KEY}_{locale.code}"
+            key_by_resolved_list[resolved_list_key] = key
             subsidiary_detail[key] = build_entries(resolved)
-            country_subsidiary[locale_country] = key
-        elif not country_subsidiary.get(locale_country):
-            country_subsidiary[locale_country] = _BUILDER_SUBSIDIARY_KEY
+        country_subsidiary[locale_country] = key
 
     return country_subsidiary, subsidiary_detail
 
