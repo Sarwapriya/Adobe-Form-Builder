@@ -28,6 +28,15 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
+
+# Plain `python scripts/fix_stale_locale_code.py` puts the script's own
+# directory on sys.path[0], not the backend root -- masked locally by the
+# dev venv's editable `pip install -e .`, but the Docker image has no such
+# install (the `app` package only exists on disk under /app/app), so this
+# same invocation fails there with "No module named 'app'". See
+# run_sql_file.py's own copy of this same fix for the full explanation.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlalchemy import select
 
