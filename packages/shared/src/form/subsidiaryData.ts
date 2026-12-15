@@ -512,6 +512,12 @@ const REFERENCE_SUBSIDIARY_DETAIL: Readonly<Record<string, readonly SubsidiaryCo
       }
     }
   ],
+  // SELV isn't in Final_forms_format (no real Samsung reference file for it) -- this
+  // table was hand-authored for this campaign family. Unlike the extracted-verbatim
+  // entries above, every country here lists a name for every one of SELV's own locales
+  // (en_JO/ar_JO/en_LB/ku_IQ/ar_IQ) deliberately, since resolveSubsidiaryCountryName's
+  // fallback chain otherwise lands on an arbitrary other-language key (e.g. Iraq's name
+  // showing in Arabic on an English page) whenever one is missing.
   "SELV": [
     {
       "callingCode": "964",
@@ -519,7 +525,9 @@ const REFERENCE_SUBSIDIARY_DETAIL: Readonly<Record<string, readonly SubsidiaryCo
       "countryName": {
         "ar_IQ": "العراق",
         "ar_JO": "العراق",
-        "ku_IQ": "عێراق"
+        "ku_IQ": "عێراق",
+        "en_JO": "Iraq",
+        "en_LB": "Iraq"
       }
     },
     {
@@ -529,7 +537,8 @@ const REFERENCE_SUBSIDIARY_DETAIL: Readonly<Record<string, readonly SubsidiaryCo
         "en_JO": "Jordan",
         "en_LB": "Jordan",
         "ar_JO": "الأردن",
-        "ar_IQ": "الأردن"
+        "ar_IQ": "الأردن",
+        "ku_IQ": "ئوردن"
       }
     },
     {
@@ -537,7 +546,10 @@ const REFERENCE_SUBSIDIARY_DETAIL: Readonly<Record<string, readonly SubsidiaryCo
       "countryCode": "LB",
       "countryName": {
         "en_LB": "Lebanon",
-        "en_JO": "Lebanon"
+        "en_JO": "Lebanon",
+        "ar_JO": "لبنان",
+        "ar_IQ": "لبنان",
+        "ku_IQ": "لوبنان"
       }
     }
   ],

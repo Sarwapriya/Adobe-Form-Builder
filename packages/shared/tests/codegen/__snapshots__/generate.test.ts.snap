@@ -700,7 +700,9 @@ const subsidiary_detail = {
       "countryName": {
         "ar_IQ": "العراق",
         "ar_JO": "العراق",
-        "ku_IQ": "عێراق"
+        "ku_IQ": "عێراق",
+        "en_JO": "Iraq",
+        "en_LB": "Iraq"
       }
     },
     {
@@ -710,7 +712,8 @@ const subsidiary_detail = {
         "en_JO": "Jordan",
         "en_LB": "Jordan",
         "ar_JO": "الأردن",
-        "ar_IQ": "الأردن"
+        "ar_IQ": "الأردن",
+        "ku_IQ": "ئوردن"
       }
     },
     {
@@ -718,7 +721,10 @@ const subsidiary_detail = {
       "countryCode": "LB",
       "countryName": {
         "en_LB": "Lebanon",
-        "en_JO": "Lebanon"
+        "en_JO": "Lebanon",
+        "ar_JO": "لبنان",
+        "ar_IQ": "لبنان",
+        "ku_IQ": "لوبنان"
       }
     }
   ],
