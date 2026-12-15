@@ -8,7 +8,9 @@ Output, for a form with L languages and V requested variants (see
 file_names.py for the exact naming): one HTML file and one behavior JS file per
 language per variant (`<Sub>-<lang>_<projectCode>_<FF|OC>.html`/`.js`), one main
 data file shared by every language (`<Sub>_<projectCode>.js`), and one
-stylesheet per language (`<lang>-<projectCode>.css`) — `2·L·V + L + 1` files.
+stylesheet per *distinct language subtag* (`<lang>-<projectCode>.css` --
+locales that only differ by country share one file, since their CSS content is
+identical) — `2·L·V + 1 + (L or fewer)` files.
 """
 
 from __future__ import annotations
@@ -47,7 +49,14 @@ def generate_solution(form: FormDefinition, config: BuilderConfig) -> list[Gener
             files.append(build_oc_html(effective_form, config, file_names, language.locale))
             files.append(build_oc_js(file_names, language.locale))
     files.append(build_data_js(effective_form, config, file_names))
+    # Locales sharing a language now share one CSS file (see file_names.py's own
+    # doc comment) -- emit each distinct css path once, not once per locale.
+    emitted_css: set[str] = set()
     for language in file_names.languages:
-        files.append(build_style_css(file_names, language.locale))
+        css = build_style_css(file_names, language.locale)
+        if css.path in emitted_css:
+            continue
+        emitted_css.add(css.path)
+        files.append(css)
 
     return files

@@ -16,8 +16,10 @@ import type { BuilderConfig, GeneratedFile } from "./types";
  * Output, for a form with L languages and V requested variants (see fileNames.ts for the
  * exact naming): one HTML file and one behavior JS file per language per variant
  * (`<Sub>-<lang>_<projectCode>_<FF|OC>.html`/`.js`), one main data file shared by every
- * language (`<Sub>_<projectCode>.js`), and one stylesheet per language
- * (`<lang>-<projectCode>.css`) — `2·L·V + L + 1` files. Each language's page defaults to
+ * language (`<Sub>_<projectCode>.js`), and one stylesheet per *distinct language subtag*
+ * (`<lang>-<projectCode>.css` — locales that only differ by country, e.g. `en_JO`/`en_LB`,
+ * share one file, since their CSS content is identical) — `2·L·V + 1 + (L or fewer)`
+ * files. Each language's page defaults to
  * its own language (its behavior JS pins it — see js/languagePin.ts), and the reference
  * behavior scripts' `?lang=<localeCode>` URL param can still switch any page to another of
  * the form's languages. `buildDataJs.ts`'s data file keys every field by locale in one
@@ -56,8 +58,14 @@ export function generateSolution(form: FormDefinition, config: BuilderConfig): G
     }
   }
   files.push(buildDataJs(effectiveForm, config, fileNames));
+  // Locales sharing a language now share one CSS file (see fileNames.ts's own
+  // doc comment) -- emit each distinct css path once, not once per locale.
+  const emittedCss = new Set<string>();
   for (const { locale } of fileNames.languages) {
-    files.push(buildStyleCss(fileNames, locale));
+    const css = buildStyleCss(fileNames, locale);
+    if (emittedCss.has(css.path)) continue;
+    emittedCss.add(css.path);
+    files.push(css);
   }
 
   return files;

@@ -9,10 +9,16 @@ subtag such as `EN`/`AR`, `<projectCode>` = the form's project code):
 
 - HTML / behavior JS: `<Sub>-<lang>_<projectCode>_<FF|OC>.html` / `.js`  (per language, per variant)
 - main data JS:       `<Sub>_<projectCode>.js`  (one per subsidiary + project code)
-- CSS:                `<lang>-<projectCode>.css` (one per language + project code)
+- CSS:                `<lang>-<projectCode>.css` (one per *language* + project code)
 
 Whenever the form has no project code (yet), its segment is simply omitted, e.g.
 `SESAR-EN_FF.html` / `EN.css`.
+
+CSS's `<lang>` is always the short, plain language subtag (`EN`/`AR`/`KU`) -- never
+the full-code disambiguation HTML/behavior-JS fall back to below -- since
+build_data_js's stylesheet builder emits byte-identical content for every locale
+regardless of country, so two locales of the same language genuinely share one
+file (e.g. SELV's `en_JO`+`en_LB` both read `EN-CE1H27.css`).
 """
 
 from __future__ import annotations
@@ -94,13 +100,14 @@ def resolve_file_names(form: FormDefinition, config: BuilderConfig) -> FileNames
     tokens = _resolve_lang_tokens(locales)
 
     languages: list[LanguageFileNames] = []
-    for (code, _), lang in zip(locales, tokens):
+    for (code, subtag), lang in zip(locales, tokens):
         html_base = f"{f'{sub}-{lang}' if sub else lang}{f'_{project_code}' if project_code else ''}"
+        css_lang = _sanitize((subtag or "en").upper())
         languages.append(
             LanguageFileNames(
                 locale=code,
                 lang=lang,
-                css=f"{lang}{f'-{project_code}' if project_code else ''}.css",
+                css=f"{css_lang}{f'-{project_code}' if project_code else ''}.css",
                 ffHtml=f"{html_base}_FF.html",
                 ocHtml=f"{html_base}_OC.html",
                 ffJs=f"{html_base}_FF.js",

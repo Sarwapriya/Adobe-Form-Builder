@@ -9,7 +9,9 @@ import { sampleFormDefinition } from "./fixtures";
  * Pins the file-naming convention:
  *   HTML / behavior JS:  <Sub>-<lang>_<projectCode>_<FF|OC>.html / .js   (per language, per variant)
  *   main data JS:        <Sub>_<projectCode>.js                            (per subsidiary + project code)
- *   CSS:                 <lang>-<projectCode>.css                          (per language + project code)
+ *   CSS:                 <lang>-<projectCode>.css                          (per *language subtag* + project code --
+ *                                                                            always short, e.g. EN/AR/KU, never the
+ *                                                                            full-code disambiguation HTML/JS use)
  * with the project-code segment omitted while the form has no project code.
  */
 describe("resolveFileNames", () => {
@@ -143,8 +145,23 @@ describe("resolveFileNames", () => {
       "TEST-EN-US_F2H26_FF.html",
       "TEST-AR-AE_F2H26_FF.html",
     ]);
-    expect(names.languages.map((l) => l.css)).toEqual(["EN-GB-F2H26.css", "EN-US-F2H26.css", "AR-AE-F2H26.css"]);
     expect(new Set(names.languages.map((l) => l.ffHtml)).size).toBe(3);
+  });
+
+  it("keeps CSS on the short language subtag even when HTML/JS disambiguate by country, so two same-language locales share one stylesheet", () => {
+    const form = sampleFormDefinition();
+    form.locales = [
+      { code: "en_GB", langSubtag: "en", isRtl: false, sourceColumn: "en_GB", label: "English (UK)" },
+      { code: "en_US", langSubtag: "en", isRtl: false, sourceColumn: "builder", label: "English (US)" },
+      { code: "ar_AE", langSubtag: "ar", isRtl: true, sourceColumn: "C", label: "Arabic" },
+    ];
+    const names = resolveFileNames(form, { ...defaultBuilderConfig(), projectCode: "F2H26" });
+    // CSS content never depends on country (buildStyleCss.ts is locale-agnostic
+    // beyond language), so en_GB/en_US deliberately share one file here.
+    expect(names.languages.map((l) => l.css)).toEqual(["EN-F2H26.css", "EN-F2H26.css", "AR-F2H26.css"]);
+
+    const files = generateSolution(form, { ...defaultBuilderConfig(), projectCode: "F2H26" });
+    expect(files.filter((f) => f.path.endsWith(".css")).map((f) => f.path).sort()).toEqual(["AR-F2H26.css", "EN-F2H26.css"]);
   });
 
   it("leaves every locale on the short lang-only code when none of the form's locales collide", () => {

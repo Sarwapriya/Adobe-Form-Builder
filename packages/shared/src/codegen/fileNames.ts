@@ -9,10 +9,18 @@ import type { BuilderConfig } from "./types";
  * subtag such as `EN`/`AR`, `<projectCode>` = the form's project code):
  *
  * - HTML / behavior JS: `<Sub>-<lang>_<projectCode>_<FF|OC>.html` / `.js`
- * - CSS:                `<lang>-<projectCode>.css` (one per language + project code)
+ * - CSS:                `<lang>-<projectCode>.css` (one per *language* + project code)
  *
  * Whenever the form has no project code (yet), its `_<projectCode>` / `-<projectCode>`
  * segment is simply omitted, e.g. `SESAR-EN_FF.html` / `EN.css`.
+ *
+ * CSS's `<lang>` is always the short, plain language subtag (`EN`/`AR`/`KU`) --
+ * never the full-code disambiguation HTML/behavior-JS fall back to below -- since
+ * `buildStyleCss.ts` emits byte-identical content for every locale regardless of
+ * country (its `[dir]`/`[lang]` rules already self-scope off the page's own
+ * attributes), so two locales of the same language genuinely share one file
+ * (e.g. SELV's `en_JO`+`en_LB` both read `EN-CE1H27.css`) rather than needing
+ * country-disambiguated duplicates of identical content.
  */
 export interface LanguageFileNames {
   /** The locale this set of files serves, e.g. "ar_SA". */
@@ -84,10 +92,11 @@ export function resolveFileNames(form: FormDefinition, config: BuilderConfig): F
   const languages: LanguageFileNames[] = locales.map((l, i) => {
     const lang = tokens[i];
     const htmlBase = `${sub ? `${sub}-${lang}` : lang}${projectCode ? `_${projectCode}` : ""}`;
+    const cssLang = sanitize((l.langSubtag || "en").toUpperCase());
     return {
       locale: l.code,
       lang,
-      css: `${lang}${projectCode ? `-${projectCode}` : ""}.css`,
+      css: `${cssLang}${projectCode ? `-${projectCode}` : ""}.css`,
       ffHtml: `${htmlBase}_FF.html`,
       ocHtml: `${htmlBase}_OC.html`,
       ffJs: `${htmlBase}_FF.js`,

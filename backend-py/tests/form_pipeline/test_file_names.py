@@ -3,7 +3,9 @@ packages/shared/tests/codegen/fileNames.test.ts):
 
     HTML / behavior JS:  <Sub>-<lang>_<projectCode>_<FF|OC>.html / .js  (per language, per variant)
     main data JS:        <Sub>_<projectCode>.js                           (per subsidiary + project code)
-    CSS:                 <lang>-<projectCode>.css                         (per language + project code)
+    CSS:                 <lang>-<projectCode>.css                         (per *language subtag* + project code --
+                                                                            always short, e.g. EN/AR/KU, never the
+                                                                            full-code disambiguation HTML/JS use)
 
 with the project-code segment omitted while the form has no project code.
 """
@@ -143,7 +145,6 @@ def test_disambiguates_two_locales_of_the_same_language_and_keeps_the_rest_on_th
         "TEST-EN-US_F2H26_FF.html",
         "TEST-AR-AE_F2H26_FF.html",
     ]
-    assert [l.css for l in names.languages] == ["EN-GB-F2H26.css", "EN-US-F2H26.css", "AR-AE-F2H26.css"]
     assert len({l.ffHtml for l in names.languages}) == 3
 
 
@@ -151,3 +152,18 @@ def test_leaves_every_locale_on_the_short_lang_only_code_when_none_of_the_forms_
     form = sample_form_definition()  # en_GB + ar_AE, no collision
     names = resolve_file_names(form, default_builder_config().model_copy(update={"projectCode": "F2H26"}))
     assert [l.lang for l in names.languages] == ["EN", "AR"]
+
+
+def test_css_stays_on_the_short_language_subtag_even_when_html_js_disambiguate_by_country():
+    form = sample_form_definition()
+    en_gb, ar_ae = form.locales[0], form.locales[1]
+    en_us = en_gb.model_copy(update={"code": "en_US", "sourceColumn": "builder", "label": "English (US)"})
+    form.locales = [en_gb, en_us, ar_ae]
+    config = default_builder_config().model_copy(update={"projectCode": "F2H26"})
+    names = resolve_file_names(form, config)
+    # CSS content never depends on country (build_style_css.py is locale-agnostic
+    # beyond language), so en_GB/en_US deliberately share one file here.
+    assert [l.css for l in names.languages] == ["EN-F2H26.css", "EN-F2H26.css", "AR-F2H26.css"]
+
+    files = generate_solution(form, config.model_copy(update={"variants": ["ff", "oc"]}))
+    assert sorted(f.path for f in files if f.path.endswith(".css")) == ["AR-F2H26.css", "EN-F2H26.css"]
