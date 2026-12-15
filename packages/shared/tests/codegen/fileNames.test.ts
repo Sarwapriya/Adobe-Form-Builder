@@ -126,7 +126,7 @@ describe("resolveFileNames", () => {
     expect(resolveFileNames(form, defaultBuilderConfig()).dataJs).toBe("data.js");
   });
 
-  it("disambiguates two locales of the same language with the full country code", () => {
+  it("disambiguates two locales of the same language with the full country code, and keeps every other locale in the form on the same full-code style", () => {
     const form = sampleFormDefinition();
     form.locales = [
       { code: "en_GB", langSubtag: "en", isRtl: false, sourceColumn: "en_GB", label: "English (UK)" },
@@ -134,13 +134,22 @@ describe("resolveFileNames", () => {
       { code: "ar_AE", langSubtag: "ar", isRtl: true, sourceColumn: "C", label: "Arabic" },
     ];
     const names = resolveFileNames(form, { ...defaultBuilderConfig(), projectCode: "F2H26" });
-    expect(names.languages.map((l) => l.lang)).toEqual(["EN-GB", "EN-US", "AR"]);
+    // ar_AE isn't itself ambiguous, but en_GB/en_US colliding switches the whole
+    // form's file set to full-code naming for consistency (e.g. SELV: ar_JO/ar_IQ
+    // collide, en_JO/en_LB collide, and the lone ku_IQ still gets "KU-IQ", not "KU").
+    expect(names.languages.map((l) => l.lang)).toEqual(["EN-GB", "EN-US", "AR-AE"]);
     expect(names.languages.map((l) => l.ffHtml)).toEqual([
       "TEST-EN-GB_F2H26_FF.html",
       "TEST-EN-US_F2H26_FF.html",
-      "TEST-AR_F2H26_FF.html",
+      "TEST-AR-AE_F2H26_FF.html",
     ]);
-    expect(names.languages.map((l) => l.css)).toEqual(["EN-GB-F2H26.css", "EN-US-F2H26.css", "AR-F2H26.css"]);
+    expect(names.languages.map((l) => l.css)).toEqual(["EN-GB-F2H26.css", "EN-US-F2H26.css", "AR-AE-F2H26.css"]);
     expect(new Set(names.languages.map((l) => l.ffHtml)).size).toBe(3);
+  });
+
+  it("leaves every locale on the short lang-only code when none of the form's locales collide", () => {
+    const form = sampleFormDefinition(); // en_GB + ar_AE, no collision
+    const names = resolveFileNames(form, withCode());
+    expect(names.languages.map((l) => l.lang)).toEqual(["EN", "AR"]);
   });
 });

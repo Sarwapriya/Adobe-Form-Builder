@@ -71,13 +71,15 @@ def _resolve_subsidiary(form: FormDefinition, config: BuilderConfig) -> str:
 def _resolve_lang_tokens(locales: list[tuple[str, str]]) -> list[str]:
     """The language token for each `(code, langSubtag)` locale: the upper-cased
     language subtag (`EN`, `AR`). Two locales sharing a language (e.g. `en_GB` +
-    `en_US`) would collide, so those fall back to their full code (`EN-GB` / `EN-US`)."""
+    `en_US`) would collide, so those fall back to their full code (`EN-GB` / `EN-US`)
+    -- and so does every *other* locale in the form (e.g. a lone `ar_AE` becomes
+    `AR-AE`), for one consistent naming style across a form's whole file set."""
     subtags = [(subtag or "en").upper() for _, subtag in locales]
-    tokens: list[str] = []
-    for i, (code, _) in enumerate(locales):
-        collides = subtags.count(subtags[i]) > 1
-        tokens.append(_sanitize(code.replace("_", "-").upper() if collides else subtags[i]))
-    return tokens
+    any_collision = len(set(subtags)) != len(subtags)
+    return [
+        _sanitize(code.replace("_", "-").upper() if any_collision else subtag)
+        for (code, _), subtag in zip(locales, subtags)
+    ]
 
 
 def resolve_file_names(form: FormDefinition, config: BuilderConfig) -> FileNames:

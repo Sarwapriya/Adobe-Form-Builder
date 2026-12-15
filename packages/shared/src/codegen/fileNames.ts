@@ -57,14 +57,16 @@ function resolveSubsidiary(form: FormDefinition, config: BuilderConfig): string 
 /**
  * The language token for each locale: the upper-cased language subtag (`EN`, `AR`).
  * When two of the form's locales share a language (e.g. `en_GB` + `en_US`) that token
- * would collide, so those locales fall back to their full code (`EN-GB` / `EN-US`).
+ * would collide, so those two fall back to their full code (`EN-GB` / `EN-US`) — and so
+ * does every *other* locale in the form (e.g. a lone `ar_AE` becomes `AR-AE`), even
+ * though it isn't itself ambiguous: a subsidiary like SELV (`en_JO`/`en_LB` colliding,
+ * `ar_JO`/`ar_IQ` colliding, plus a lone `ku_IQ`) wants one consistent naming style
+ * across its whole file set for a given form, not some full-code and some short.
  */
 function resolveLangTokens(locales: { code: LocaleCode; langSubtag: string }[]): string[] {
   const subtags = locales.map((l) => (l.langSubtag || "en").toUpperCase());
-  return locales.map((l, i) => {
-    const collides = subtags.filter((s) => s === subtags[i]).length > 1;
-    return sanitize(collides ? l.code.replace(/_/g, "-").toUpperCase() : subtags[i]);
-  });
+  const anyCollision = new Set(subtags).size !== subtags.length;
+  return locales.map((l, i) => sanitize(anyCollision ? l.code.replace(/_/g, "-").toUpperCase() : subtags[i]));
 }
 
 export function resolveFileNames(form: FormDefinition, config: BuilderConfig): FileNames {

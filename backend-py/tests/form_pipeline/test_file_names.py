@@ -128,17 +128,26 @@ def test_drops_the_sub_segment_when_there_is_no_subsidiary_at_all():
     assert resolve_file_names(form, default_builder_config()).dataJs == "data.js"
 
 
-def test_disambiguates_two_locales_of_the_same_language_with_the_full_country_code():
+def test_disambiguates_two_locales_of_the_same_language_and_keeps_the_rest_on_the_same_full_code_style():
     form = sample_form_definition()
     en_gb, ar_ae = form.locales[0], form.locales[1]
     en_us = en_gb.model_copy(update={"code": "en_US", "sourceColumn": "builder", "label": "English (US)"})
     form.locales = [en_gb, en_us, ar_ae]
     names = resolve_file_names(form, default_builder_config().model_copy(update={"projectCode": "F2H26"}))
-    assert [l.lang for l in names.languages] == ["EN-GB", "EN-US", "AR"]
+    # ar_AE isn't itself ambiguous, but en_GB/en_US colliding switches the whole
+    # form's file set to full-code naming for consistency (e.g. SELV: ar_JO/ar_IQ
+    # collide, en_JO/en_LB collide, and the lone ku_IQ still gets "KU-IQ", not "KU").
+    assert [l.lang for l in names.languages] == ["EN-GB", "EN-US", "AR-AE"]
     assert [l.ffHtml for l in names.languages] == [
         "TEST-EN-GB_F2H26_FF.html",
         "TEST-EN-US_F2H26_FF.html",
-        "TEST-AR_F2H26_FF.html",
+        "TEST-AR-AE_F2H26_FF.html",
     ]
-    assert [l.css for l in names.languages] == ["EN-GB-F2H26.css", "EN-US-F2H26.css", "AR-F2H26.css"]
+    assert [l.css for l in names.languages] == ["EN-GB-F2H26.css", "EN-US-F2H26.css", "AR-AE-F2H26.css"]
     assert len({l.ffHtml for l in names.languages}) == 3
+
+
+def test_leaves_every_locale_on_the_short_lang_only_code_when_none_of_the_forms_locales_collide():
+    form = sample_form_definition()  # en_GB + ar_AE, no collision
+    names = resolve_file_names(form, default_builder_config().model_copy(update={"projectCode": "F2H26"}))
+    assert [l.lang for l in names.languages] == ["EN", "AR"]
