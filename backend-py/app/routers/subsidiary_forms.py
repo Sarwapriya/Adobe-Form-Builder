@@ -152,14 +152,22 @@ def update_adhoc_draft(id: str, body: DraftUpdateBody, db: Session = Depends(get
 
 @router.post("/adhoc/{id}/consent-documents")
 async def upload_adhoc_consent_document(
-    id: str, kind: str = Form(...), file: UploadFile = File(...), db: Session = Depends(get_db), auth: dict = Depends(require_auth)
+    id: str,
+    kind: str = Form(...),
+    file: UploadFile = File(...),
+    locales: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    auth: dict = Depends(require_auth),
 ) -> dict:
     """Subsidiary user's own "upload a PDF for Terms & Conditions / Privacy
     Policy" action — same ownership + edit-window gate as update_adhoc_draft
-    above (not yet pending review, not yet published), never a new one. See
+    above (not yet pending review, not yet published), never a new one.
+    `locales`, when sent, is a comma-separated list of locale codes to scope
+    this upload to instead of every locale on the form — see
     form_builder_service.upload_consent_document."""
     if kind not in ("termsAndConditions", "privacyPolicy"):
         raise HTTPException(status_code=400, detail="kind must be termsAndConditions or privacyPolicy")
+    locale_list = [c.strip() for c in locales.split(",") if c.strip()] if locales else None
     subsidiary_id = auth.get("subsidiaryId")
     owned = form_builder_service.find_owned_adhoc_form(db, id, subsidiary_id) if subsidiary_id else None
     if owned is None:
@@ -173,7 +181,7 @@ async def upload_adhoc_consent_document(
         )
     project_code_service.assert_project_code_cutoff_not_passed(db, owned.projectCode)
     data = await file.read()
-    result = form_builder_service.upload_consent_document(db, id, kind, file.filename or "document.pdf", data)  # type: ignore[arg-type]
+    result = form_builder_service.upload_consent_document(db, id, kind, file.filename or "document.pdf", data, locale_list)  # type: ignore[arg-type]
     if result["outcome"] == "not_found":
         raise HTTPException(status_code=404, detail="form not found")
     if result["outcome"] == "invalid":

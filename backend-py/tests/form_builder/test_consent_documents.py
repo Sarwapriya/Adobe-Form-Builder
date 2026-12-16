@@ -113,6 +113,40 @@ def test_admin_upload_sets_url_for_every_locale(client, db_session, admin_header
     assert definition.fields.privacyPolicy.linkUrlByLocale == {"en_GB": body["url"], "ar_AE": body["url"]}
 
 
+def test_admin_upload_scoped_to_a_locale_subset_leaves_the_rest_untouched(client, db_session, admin_headers, subsidiary_row):
+    form_id = create_admin_draft_form(client, admin_headers, subsidiary_row.name)
+    resp = client.post(
+        f"/api/v1/admin/forms/{form_id}/consent-documents",
+        data={"kind": "privacyPolicy", "locales": "en_GB"},
+        files={"file": ("policy.pdf", _pdf_bytes(), "application/pdf")},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    url = resp.json()["url"]
+
+    definition = _draft_definition(db_session, form_id)
+    # Only the requested locale got the new URL -- ar_AE keeps whatever it
+    # had before (nothing, on a fresh form) rather than being overwritten.
+    assert definition.fields.privacyPolicy.linkUrlByLocale.get("en_GB") == url
+    assert "ar_AE" not in definition.fields.privacyPolicy.linkUrlByLocale
+
+
+def test_admin_upload_scoped_to_an_unknown_locale_falls_back_to_every_locale(client, db_session, admin_headers, subsidiary_row):
+    # "Unknown" here means not one of this form's own locales -- the upload
+    # must still take effect somewhere rather than silently no-op.
+    form_id = create_admin_draft_form(client, admin_headers, subsidiary_row.name)
+    resp = client.post(
+        f"/api/v1/admin/forms/{form_id}/consent-documents",
+        data={"kind": "privacyPolicy", "locales": "fr_FR"},
+        files={"file": ("policy.pdf", _pdf_bytes(), "application/pdf")},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    url = resp.json()["url"]
+    definition = _draft_definition(db_session, form_id)
+    assert definition.fields.privacyPolicy.linkUrlByLocale == {"en_GB": url, "ar_AE": url}
+
+
 def test_admin_upload_termsAndConditions_auto_creates_the_field(client, db_session, admin_headers, subsidiary_row):
     form_id = create_admin_draft_form(client, admin_headers, subsidiary_row.name)
     resp = client.post(

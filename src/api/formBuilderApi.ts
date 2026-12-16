@@ -238,11 +238,20 @@ export type ConsentDocumentKind = "termsAndConditions" | "privacyPolicy";
 /** POST /api/v1/admin/forms/:id/consent-documents — uploads a PDF backing
  * the form's Terms & Conditions / Privacy Policy Link URL, validated and
  * renamed server-side (see backend's consent_document_service.py). Admin
- * can do this anytime the form has a draft. */
-export function uploadConsentDocument(formId: string, kind: ConsentDocumentKind, file: File): Promise<ConsentDocumentUploadResult> {
+ * can do this anytime the form has a draft. `locales`, when given, scopes
+ * the uploaded URL to just those locale codes (e.g. a SELV-style form
+ * wanting one PDF for en_JO/ar_JO and a different one, or none yet, for the
+ * rest) instead of every locale on the form. */
+export function uploadConsentDocument(
+  formId: string,
+  kind: ConsentDocumentKind,
+  file: File,
+  locales?: string[],
+): Promise<ConsentDocumentUploadResult> {
   const formData = new FormData();
   formData.append("kind", kind);
   formData.append("file", file);
+  if (locales && locales.length > 0) formData.append("locales", locales.join(","));
   return apiClient.postForm<ConsentDocumentUploadResult>(`/api/v1/admin/forms/${formId}/consent-documents`, formData);
 }
 

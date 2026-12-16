@@ -9,9 +9,10 @@ import { uploadAdHocConsentDocument } from "../../api/subsidiaryFormsApi";
  * Drag-and-drop (or click-to-browse) PDF upload for the Terms & Conditions /
  * Privacy Policy "Link URL" fields in ProfileFieldEditorPanel.tsx. On a
  * successful upload the server has already renamed the file and set this
- * form's own `urlByLocale`/`linkUrlByLocale` (every locale, this form only —
- * see form_builder_service.upload_consent_document) to the document's
- * resolved Adobe frontal-server URL; `onUploaded` just mirrors that into the
+ * form's own `urlByLocale`/`linkUrlByLocale` (every locale on the form, or
+ * just the `locales` prop's subset when given — see
+ * form_builder_service.upload_consent_document) to the document's resolved
+ * Adobe frontal-server URL; `onUploaded` just mirrors that into the
  * builder's local state so the Link URL field updates immediately without a
  * reload. That URL is a *sample* until the next Deploy actually pushes the
  * file to Adobe — ConsentUrlSampleNote (rendered by the caller next to the
@@ -24,6 +25,7 @@ export function ConsentDocumentUpload({
   formId,
   mode,
   kind,
+  locales,
   disabled = false,
   onUploaded,
   onRejected,
@@ -31,6 +33,10 @@ export function ConsentDocumentUpload({
   formId: string;
   mode: "admin" | "adhoc";
   kind: ConsentDocumentKind;
+  /** Scopes this upload to just these locale codes instead of every locale
+   * on the form (see uploadConsentDocument/uploadAdHocConsentDocument) —
+   * omitted or empty means "every locale", the original default. */
+  locales?: string[];
   disabled?: boolean;
   onUploaded: (fileName: string, url: string) => void;
   /** Called when a replacement attempt is rejected for being the wrong
@@ -59,7 +65,9 @@ export function ConsentDocumentUpload({
     setUploading(true);
     try {
       const result =
-        mode === "adhoc" ? await uploadAdHocConsentDocument(formId, kind, file) : await uploadConsentDocument(formId, kind, file);
+        mode === "adhoc"
+          ? await uploadAdHocConsentDocument(formId, kind, file, locales)
+          : await uploadConsentDocument(formId, kind, file, locales);
       onUploaded(result.fileName, result.url);
     } catch (err) {
       if (err instanceof ApiError && err.status === 400) {

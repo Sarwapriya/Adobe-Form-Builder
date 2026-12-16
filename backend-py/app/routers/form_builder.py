@@ -158,16 +158,23 @@ def deploy_form(id: str, db: Session = Depends(get_db), auth: dict = Depends(req
 
 @router.post("/{id}/consent-documents")
 async def upload_consent_document(
-    id: str, kind: str = Form(...), file: UploadFile = File(...), db: Session = Depends(get_db)
+    id: str,
+    kind: str = Form(...),
+    file: UploadFile = File(...),
+    locales: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
 ) -> dict:
     """Admin "upload a PDF for Terms & Conditions / Privacy Policy" action —
     admin can do this anytime the form has a draft (status aside), unlike
     the matching subsidiary_forms.py route, which is also gated by the
-    ad-hoc edit window. See form_builder_service.upload_consent_document."""
+    ad-hoc edit window. `locales`, when sent, is a comma-separated list of
+    locale codes to scope this upload to (e.g. "en_JO,ar_JO") instead of
+    every locale on the form — see form_builder_service.upload_consent_document."""
     if kind not in ("termsAndConditions", "privacyPolicy"):
         raise HTTPException(status_code=400, detail="kind must be termsAndConditions or privacyPolicy")
+    locale_list = [c.strip() for c in locales.split(",") if c.strip()] if locales else None
     data = await file.read()
-    result = form_builder_service.upload_consent_document(db, id, kind, file.filename or "document.pdf", data)  # type: ignore[arg-type]
+    result = form_builder_service.upload_consent_document(db, id, kind, file.filename or "document.pdf", data, locale_list)  # type: ignore[arg-type]
     if result["outcome"] == "not_found":
         raise HTTPException(status_code=404, detail="form not found")
     if result["outcome"] == "invalid":

@@ -115,6 +115,19 @@ export function ProfileFieldEditorPanel({ fieldKey }: { fieldKey: ProfileFieldKe
       .catch(() => setSubsidiaryCountryCodes([]));
   }, [subsidiaryName]);
 
+  // Scopes the *next* consent-document upload (see ConsentDocumentUpload) to
+  // a subset of the form's locales instead of the document applying to every
+  // one of them — e.g. one T&C PDF for en_JO/ar_JO only, leaving the rest
+  // untouched so they can get their own document later. Defaults to every
+  // locale (the original "one PDF for the whole form" behavior) and resets
+  // to that whenever the form's own locale list changes.
+  const localeCodes = definition?.locales.map((l) => l.code) ?? [];
+  const [uploadLocales, setUploadLocales] = useState<string[]>(localeCodes);
+  useEffect(() => {
+    setUploadLocales(definition?.locales.map((l) => l.code) ?? []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [definition?.locales.map((l) => l.code).join(",")]);
+
   useEffect(() => {
     if (fieldKey !== "privacyPolicy" || !definition) return;
     const suggestedUrl = privacyLinks[activeLocale];
@@ -290,10 +303,12 @@ export function ProfileFieldEditorPanel({ fieldKey }: { fieldKey: ProfileFieldKe
         />
         {formId && (
           <Stack spacing={1}>
+            <UploadLocalePicker locales={localeCodes} value={uploadLocales} onChange={setUploadLocales} />
             <ConsentDocumentUpload
               formId={formId}
               mode={builderMode}
               kind="privacyPolicy"
+              locales={uploadLocales}
               disabled={consentUploadDisabled}
               onUploaded={(fileName, url) =>
                 updateDefinition((d) => ({
@@ -303,21 +318,33 @@ export function ProfileFieldEditorPanel({ fieldKey }: { fieldKey: ProfileFieldKe
                     privacyPolicy: {
                       ...d.fields.privacyPolicy!,
                       uploadedFileName: fileName,
-                      linkUrlByLocale: Object.fromEntries(d.locales.map((l) => [l.code, url])),
+                      linkUrlByLocale: {
+                        ...d.fields.privacyPolicy!.linkUrlByLocale,
+                        ...Object.fromEntries(uploadLocales.map((code) => [code, url])),
+                      },
                     },
                   },
                 }))
               }
               onRejected={() =>
-                // Reverts to the subsidiary's own default Privacy Policy
-                // link (privacyLinks, fetched above) rather than leaving it
-                // blank — Privacy Policy always has a sensible fallback;
-                // Terms & Conditions doesn't, so that one clears to blank.
+                // Reverts just the targeted locales to the subsidiary's own
+                // default Privacy Policy link (privacyLinks, fetched above)
+                // rather than leaving them blank — Privacy Policy always has
+                // a sensible fallback; Terms & Conditions doesn't, so that
+                // one clears to blank instead. Locales outside this upload's
+                // scope keep whatever they already had.
                 updateDefinition((d) => ({
                   ...d,
                   fields: {
                     ...d.fields,
-                    privacyPolicy: { ...d.fields.privacyPolicy!, uploadedFileName: undefined, linkUrlByLocale: { ...privacyLinks } },
+                    privacyPolicy: {
+                      ...d.fields.privacyPolicy!,
+                      uploadedFileName: undefined,
+                      linkUrlByLocale: {
+                        ...d.fields.privacyPolicy!.linkUrlByLocale,
+                        ...Object.fromEntries(uploadLocales.map((code) => [code, privacyLinks[code] ?? ""])),
+                      },
+                    },
                   },
                 }))
               }
@@ -404,10 +431,12 @@ export function ProfileFieldEditorPanel({ fieldKey }: { fieldKey: ProfileFieldKe
         />
         {formId && (
           <Stack spacing={1}>
+            <UploadLocalePicker locales={localeCodes} value={uploadLocales} onChange={setUploadLocales} />
             <ConsentDocumentUpload
               formId={formId}
               mode={builderMode}
               kind="termsAndConditions"
+              locales={uploadLocales}
               disabled={consentUploadDisabled}
               onUploaded={(fileName, uploadedUrl) =>
                 updateDefinition((d) => ({
@@ -417,19 +446,28 @@ export function ProfileFieldEditorPanel({ fieldKey }: { fieldKey: ProfileFieldKe
                     termsAndConditions: {
                       ...d.fields.termsAndConditions!,
                       uploadedFileName: fileName,
-                      urlByLocale: Object.fromEntries(d.locales.map((l) => [l.code, uploadedUrl])),
+                      urlByLocale: {
+                        ...d.fields.termsAndConditions!.urlByLocale,
+                        ...Object.fromEntries(uploadLocales.map((code) => [code, uploadedUrl])),
+                      },
                     },
                   },
                 }))
               }
               onRejected={() =>
-                updateDefinition((d) => ({
-                  ...d,
-                  fields: {
-                    ...d.fields,
-                    termsAndConditions: { ...d.fields.termsAndConditions!, uploadedFileName: undefined, urlByLocale: {} },
-                  },
-                }))
+                // Clears just the targeted locales back to blank — locales
+                // outside this upload's scope keep whatever they already had.
+                updateDefinition((d) => {
+                  const remaining = { ...d.fields.termsAndConditions!.urlByLocale };
+                  for (const code of uploadLocales) delete remaining[code];
+                  return {
+                    ...d,
+                    fields: {
+                      ...d.fields,
+                      termsAndConditions: { ...d.fields.termsAndConditions!, uploadedFileName: undefined, urlByLocale: remaining },
+                    },
+                  };
+                })
               }
             />
             {termsAndConditions.uploadedFileName && <ConsentUrlSampleNote />}
@@ -588,5 +626,48 @@ export function ProfileFieldEditorPanel({ fieldKey }: { fieldKey: ProfileFieldKe
         />
       )}
     </Stack>
+  );
+}
+
+/** Lets an admin/subsidiary user narrow a Privacy Policy / Terms & Conditions
+ * PDF upload (see ConsentDocumentUpload) to a subset of the form's locales
+ * instead of it applying to all of them — e.g. uploading one T&C document
+ * for en_JO/ar_JO only, leaving ar_IQ/ku_IQ/en_LB for a separate upload
+ * later. Shown just above the drag-and-drop box; emptying the selection
+ * entirely falls back to "every locale" server-side (see
+ * form_builder_service._apply_consent_upload_to_definition), so this never
+ * lets the next upload silently target nothing. */
+function UploadLocalePicker({
+  locales,
+  value,
+  onChange,
+}: {
+  locales: string[];
+  value: string[];
+  onChange: (next: string[]) => void;
+}) {
+  if (locales.length <= 1) return null;
+  return (
+    <Autocomplete
+      multiple
+      size="small"
+      options={locales}
+      value={value}
+      onChange={(_e, next) => onChange(next)}
+      renderTags={(selected, getTagProps) =>
+        selected.map((code, index) => {
+          const { key, ...rest } = getTagProps({ index });
+          return <Chip key={key} label={code} size="small" {...rest} />;
+        })
+      }
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label="Apply uploaded PDF to"
+          placeholder="Add a locale"
+          helperText="Which of this form's locales the next upload sets the Link URL for — defaults to all of them."
+        />
+      )}
+    />
   );
 }

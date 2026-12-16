@@ -74,10 +74,16 @@ export function submitAdHocFormForReview(formId: string): Promise<void> {
 /** Same edit window as updateMyAdHocFormDraft above (not pending review, not
  * yet published) — the server enforces it; see
  * subsidiary_forms.py's upload_adhoc_consent_document. */
-export function uploadAdHocConsentDocument(formId: string, kind: ConsentDocumentKind, file: File): Promise<ConsentDocumentUploadResult> {
+export function uploadAdHocConsentDocument(
+  formId: string,
+  kind: ConsentDocumentKind,
+  file: File,
+  locales?: string[],
+): Promise<ConsentDocumentUploadResult> {
   const formData = new FormData();
   formData.append("kind", kind);
   formData.append("file", file);
+  if (locales && locales.length > 0) formData.append("locales", locales.join(","));
   return apiClient.postForm<ConsentDocumentUploadResult>(`/api/v1/forms/adhoc/${formId}/consent-documents`, formData);
 }
 

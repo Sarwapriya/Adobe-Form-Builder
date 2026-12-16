@@ -525,15 +525,29 @@ ConsentDocumentOutcome = Literal["ok", "not_found", "invalid"]
 
 
 def _apply_consent_upload_to_definition(
-    definition: FormDefinition, kind: consent_document_service.ConsentDocumentKind, file_name: str, url: str
+    definition: FormDefinition,
+    kind: consent_document_service.ConsentDocumentKind,
+    file_name: str,
+    url: str,
+    locales: Optional[list[str]] = None,
 ) -> FormDefinition:
-    """Pure patch: sets `uploadedFileName` plus every one of *this specific*
-    definition's own locales' URL for the given kind. Applied independently
-    to each `FormVersion.definition` that needs it (see upload_consent_document)
-    — never cross-copies one definition's content onto another, since a
-    draft can legitimately have other in-progress, not-yet-published changes
-    the published version doesn't have yet, and vice versa."""
-    locale_codes = [l.code for l in definition.locales]
+    """Pure patch: sets `uploadedFileName` plus the given kind's URL for a
+    subset of *this specific* definition's own locales (every one of them
+    when `locales` is omitted/empty — the original, still-default behavior:
+    one PDF for the whole form). Applied independently to each
+    `FormVersion.definition` that needs it (see upload_consent_document) —
+    never cross-copies one definition's content onto another, since a draft
+    can legitimately have other in-progress, not-yet-published changes the
+    published version doesn't have yet, and vice versa. `locales` is
+    intersected with this definition's own locale codes (not every
+    FormVersion necessarily has the same locale set, e.g. right after a
+    locale was added to the draft but not yet published) and falls back to
+    every locale again if that intersection is empty, so a request scoped to
+    locales this particular version doesn't have never ends up a no-op."""
+    all_codes = [l.code for l in definition.locales]
+    locale_codes = [c for c in locales if c in all_codes] if locales else []
+    if not locale_codes:
+        locale_codes = all_codes
     if kind == "termsAndConditions":
         current_tc = definition.fields.termsAndConditions or TermsAndConditionsMeta()
         updated_tc = current_tc.model_copy(
@@ -548,12 +562,20 @@ def _apply_consent_upload_to_definition(
 
 
 def upload_consent_document(
-    db: Session, form_id: str, kind: consent_document_service.ConsentDocumentKind, original_file_name: str, data: bytes
+    db: Session,
+    form_id: str,
+    kind: consent_document_service.ConsentDocumentKind,
+    original_file_name: str,
+    data: bytes,
+    locales: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     """Admin/subsidiary "upload a PDF for Terms & Conditions / Privacy
     Policy" action. Validates and renames the file (consent_document_service),
     saves it to disk, then patches `uploadedFileName`/the resolved URL onto
-    *both* FormVersions that matter:
+    *both* FormVersions that matter. `locales`, when given, scopes the URL
+    update to just those locale codes (see `_apply_consent_upload_to_definition`)
+    instead of every locale on the form — e.g. SELV's CE1H27 form wanting one
+    PDF for en_JO/ar_JO and a different one (or none yet) for the rest:
       - the currently-*editable* version (`_editable_form_version_id` — the
         published version's own definition for an already-published form,
         same as Edit Files targets; the draft for one that isn't published
@@ -607,7 +629,7 @@ def upload_consent_document(
         # replaced below.
         if version.structureFingerprint is None:
             version.structureFingerprint = compute_structure_fingerprint(definition)
-        version.definition = _apply_consent_upload_to_definition(definition, kind, file_name, url).model_dump_json()
+        version.definition = _apply_consent_upload_to_definition(definition, kind, file_name, url, locales).model_dump_json()
     form.updatedAt = _now()
     db.commit()
 
