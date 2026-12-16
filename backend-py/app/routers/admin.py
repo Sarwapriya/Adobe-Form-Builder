@@ -49,6 +49,7 @@ from app.services import (
     qa_run_service,
     question_master_service,
     resource_check_service,
+    sftp_service,
     sftp_settings_service,
     smtp_settings_service,
     subsidiary_locale_service,
@@ -1173,6 +1174,27 @@ class SetActiveSftpEnvironmentBody(BaseModel):
 def post_active_deployment_environment(body: SetActiveSftpEnvironmentBody, db: Session = Depends(get_db)) -> dict:
     sftp_settings_service.set_active_sftp_environment(db, body.environment)
     return _serialize_sftp_settings(sftp_settings_service.get_sftp_deployment_settings(db))
+
+
+@router.get("/deployment-settings/sftp-download")
+def download_sftp_file(path: str, db: Session = Depends(get_db)) -> Response:
+    """Read-only SFTP Browser (Configuration > Deployment) — fetches one file
+    straight off the currently active SFTP target (staging/production) by
+    its full remote path, so an admin can confirm exactly what's deployed on
+    Adobe's server without a separate SSH/SFTP client. Never writes or
+    deletes anything remote (see sftp_service.download_file)."""
+    path = path.strip()
+    if not path:
+        raise HTTPException(status_code=400, detail="path is required")
+    result = sftp_service.download_file(db, path)
+    if not result.ok:
+        raise HTTPException(status_code=502, detail=result.error or "SFTP download failed")
+    safe_file_name = (result.fileName or "download").replace('"', "")
+    return Response(
+        content=result.content,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{safe_file_name}"'},
+    )
 
 
 # --- Post-deployment availability check settings -------------------------------

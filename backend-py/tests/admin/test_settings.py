@@ -362,6 +362,63 @@ class TestSftpDeploymentSettings:
         assert resp.status_code == 400
 
 
+class TestSftpBrowserDownload:
+    """The read-only "SFTP Browser" admin page — fetches one file straight
+    off the active deployment target by its full remote path (see
+    sftp_service.download_file). The actual paramiko connection is
+    monkeypatched out here, same convention as every other test that
+    exercises an SFTP-touching route (see deploy_generated_files usages
+    elsewhere in this suite) — this module isn't the place to stand up a
+    real SFTP server."""
+
+    def test_downloads_a_file_with_the_right_headers(self, client: TestClient, admin_headers: dict, monkeypatch):
+        from app.routers import admin as admin_router
+        from app.services.sftp_service import SftpDownloadResult
+
+        def fake_download(db, remote_path: str) -> SftpDownloadResult:
+            assert remote_path == "/incoming/ACC/Operations/HRForms/ToProcess/SELV-AR-JO_CE1H27_FF.html"
+            return SftpDownloadResult(ok=True, content=b"<html>hi</html>", fileName="SELV-AR-JO_CE1H27_FF.html", environment="production")
+
+        monkeypatch.setattr(admin_router.sftp_service, "download_file", fake_download)
+
+        resp = client.get(
+            "/api/v1/admin/deployment-settings/sftp-download",
+            params={"path": "/incoming/ACC/Operations/HRForms/ToProcess/SELV-AR-JO_CE1H27_FF.html"},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 200
+        assert resp.content == b"<html>hi</html>"
+        assert "SELV-AR-JO_CE1H27_FF.html" in resp.headers["content-disposition"]
+
+    def test_sftp_error_is_reported_as_a_bad_gateway(self, client: TestClient, admin_headers: dict, monkeypatch):
+        from app.routers import admin as admin_router
+        from app.services.sftp_service import SftpDownloadResult
+
+        monkeypatch.setattr(
+            admin_router.sftp_service,
+            "download_file",
+            lambda db, remote_path: SftpDownloadResult(ok=False, error="No such file"),
+        )
+
+        resp = client.get(
+            "/api/v1/admin/deployment-settings/sftp-download",
+            params={"path": "/incoming/does-not-exist.html"},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 502
+        assert resp.json()["error"] == "No such file"
+
+    def test_missing_path_rejected(self, client: TestClient, admin_headers: dict):
+        resp = client.get("/api/v1/admin/deployment-settings/sftp-download", params={"path": "  "}, headers=admin_headers)
+        assert resp.status_code == 400
+
+    def test_non_admin_forbidden(self, client: TestClient, standard_headers: dict):
+        resp = client.get(
+            "/api/v1/admin/deployment-settings/sftp-download", params={"path": "/incoming/x.html"}, headers=standard_headers
+        )
+        assert resp.status_code == 403
+
+
 class TestDkmsSettings:
     """DKMS has no secret field (no API key/token — just baseUrl + taskId),
     so unlike SMTP/FabriX/Groq there's nothing encrypted to round-trip here;

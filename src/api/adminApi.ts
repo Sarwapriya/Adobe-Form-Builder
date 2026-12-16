@@ -620,6 +620,14 @@ export function setActiveDeploymentEnvironment(environment: SftpEnvironment): Pr
   return apiClient.post<SftpDeploymentSettings>("/api/v1/admin/deployment-settings/active", { environment });
 }
 
+/** Fetches one file straight off the currently active SFTP deployment target
+ * (staging/production) by its full remote path — the "SFTP Browser" page's
+ * one action. Lets an admin confirm exactly what's deployed on Adobe's
+ * server without a separate SSH/SFTP client. Read-only. */
+export function downloadSftpFile(remotePath: string): Promise<Blob> {
+  return apiClient.getBlob(`/api/v1/admin/deployment-settings/sftp-download?path=${encodeURIComponent(remotePath)}`);
+}
+
 /** Post-deployment availability check settings (Configuration > Deployment) —
  * see backend's resource_check_service.py. `staging`/`production` are each an
  * independent list of Adobe Campaign server names (`<host>.campaign.adobe.com`)

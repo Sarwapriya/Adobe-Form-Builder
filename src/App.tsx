@@ -30,6 +30,7 @@ import { MySubsidiaryPage } from "./pages/MySubsidiaryPage.tsx";
 import { MyTemplatesPage } from "./pages/MyTemplatesPage.tsx";
 import { TemplateManagementPage } from "./pages/TemplateManagementPage.tsx";
 import { QuestionMasterPage } from "./pages/QuestionMasterPage.tsx";
+import { AdminSftpBrowserPage } from "./pages/AdminSftpBrowserPage.tsx";
 import { GlobalToast } from "./components/common/GlobalToast.tsx";
 
 /** Post-login/index landing page — the Excel-upload workflow (formerly here)
@@ -102,6 +103,7 @@ export default function App() {
                   <Route path="admin/form-builder/:id" element={<FormBuilderEditorPage />} />
                   <Route path="admin/form-builder/:id/files" element={<FormFilesEditorPage />} />
                   <Route path="admin/question-master" element={<QuestionMasterPage />} />
+                  <Route path="admin/sftp-browser" element={<AdminSftpBrowserPage />} />
                 </Route>
               </Route>
             </Route>

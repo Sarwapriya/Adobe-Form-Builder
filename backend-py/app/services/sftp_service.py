@@ -22,7 +22,7 @@ from dataclasses import dataclass
 import paramiko
 from sqlalchemy.orm import Session
 
-from app.services.sftp_settings_service import SftpEnvironment, get_sftp_deployment_settings
+from app.services.sftp_settings_service import SftpEnvironment, SftpTargetConfig, get_sftp_deployment_settings
 
 # Matches `ssh2-sftp-client`'s `readyTimeout: 15000` in the Node original —
 # this host is normally only reachable from the office network/VPN, so a
@@ -53,6 +53,74 @@ class SftpDeployResult:
     # frontal servers (a staging deploy must never be checked against
     # production's servers, and vice versa).
     environment: SftpEnvironment | None = None
+
+
+@dataclass
+class SftpDownloadResult:
+    ok: bool
+    content: bytes | None = None
+    fileName: str | None = None
+    error: str | None = None
+    environment: SftpEnvironment | None = None
+
+
+def _connect(target: SftpTargetConfig) -> tuple[socket.socket, paramiko.Transport, paramiko.SFTPClient]:
+    """Shared connect/auth sequence for both the deploy push and the
+    read-only download below — same timeout/auth handling either way, so a
+    change to one (e.g. a stricter timeout) can't silently drift from the
+    other."""
+    sock = socket.create_connection((target.host, target.port), timeout=_CONNECT_TIMEOUT_SECONDS)
+    sock.settimeout(None)  # blocking mode for the rest of the (already-established) session
+    transport = paramiko.Transport(sock)
+    transport.banner_timeout = _CONNECT_TIMEOUT_SECONDS
+    transport.auth_timeout = _CONNECT_TIMEOUT_SECONDS
+    transport.connect(username=target.username, pkey=_load_private_key(target.privateKeyPath))
+    sftp = paramiko.SFTPClient.from_transport(transport)
+    assert sftp is not None
+    return sock, transport, sftp
+
+
+def download_file(db: Session, remote_path: str) -> SftpDownloadResult:
+    """Best-effort, read-only download of a single file from the active SFTP
+    deployment target (Configuration > Deployment > SFTP Browser) — lets an
+    admin fetch exactly what's on Adobe's server right now, straight from the
+    app, to verify a deploy actually landed without needing a separate SSH/
+    SFTP client pointed at Adobe's infrastructure. Never writes or deletes
+    anything remote. Never raises — same {ok, error} contract as
+    `deploy_generated_files`."""
+    settings = get_sftp_deployment_settings(db)
+    environment = settings.activeEnvironment
+    target = settings.production if environment == "production" else settings.staging
+    if not target.host or not target.username or not target.privateKeyPath:
+        return SftpDownloadResult(
+            ok=False, environment=environment, error="SFTP deployment is not configured for the active environment (Configuration > Deployment)"
+        )
+    if not os.path.isfile(target.privateKeyPath):
+        return SftpDownloadResult(
+            ok=False,
+            environment=environment,
+            error="SFTP private key file not found at the configured path (when the backend runs in Docker this is a path inside the container - mount the key file into it)",
+        )
+
+    sock: socket.socket | None = None
+    transport: paramiko.Transport | None = None
+    try:
+        sock, transport, sftp = _connect(target)
+        with sftp.open(remote_path, "rb") as fh:
+            content = fh.read()
+        sftp.close()
+        file_name = os.path.basename(remote_path.rstrip("/")) or "download"
+        print(f"[sftp_service] download succeeded {{'host': target.host, 'remotePath': remote_path}}")
+        return SftpDownloadResult(ok=True, environment=environment, content=content, fileName=file_name)
+    except Exception as err:  # noqa: BLE001 — normalized into the same {ok, error} shape as every other best-effort sender
+        message = str(err) or "Unknown SFTP error"
+        print(f"[sftp_service] download failed {{'host': target.host, 'remotePath': remote_path, 'error': message}}")
+        return SftpDownloadResult(ok=False, environment=environment, error=message)
+    finally:
+        if transport is not None:
+            transport.close()
+        elif sock is not None:
+            sock.close()
 
 
 def _mkdir_p(sftp: paramiko.SFTPClient, remote_directory: str) -> None:
@@ -93,17 +161,7 @@ def deploy_generated_files(db: Session, files: list[SftpDeployFile]) -> SftpDepl
     sock: socket.socket | None = None
     transport: paramiko.Transport | None = None
     try:
-        private_key = _load_private_key(target.privateKeyPath)
-
-        sock = socket.create_connection((target.host, target.port), timeout=_CONNECT_TIMEOUT_SECONDS)
-        sock.settimeout(None)  # blocking mode for the rest of the (already-established) session
-
-        transport = paramiko.Transport(sock)
-        transport.banner_timeout = _CONNECT_TIMEOUT_SECONDS
-        transport.auth_timeout = _CONNECT_TIMEOUT_SECONDS
-        transport.connect(username=target.username, pkey=private_key)
-        sftp = paramiko.SFTPClient.from_transport(transport)
-        assert sftp is not None
+        sock, transport, sftp = _connect(target)
 
         _mkdir_p(sftp, target.remotePath)
 

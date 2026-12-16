@@ -43,6 +43,7 @@ import ViewModuleIcon from "@mui/icons-material/ViewModule";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import MenuIcon from "@mui/icons-material/Menu";
+import CloudDownloadIcon from "@mui/icons-material/CloudDownload";
 import { useResponsiveDialogProps } from "../hooks/useResponsiveDialog";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { alpha } from "@mui/material/styles";
@@ -324,6 +325,7 @@ export function AppLayout() {
           items: [
             { to: "/admin/configuration", label: "Configuration", icon: <SettingsIcon />, exact: true },
             { to: "/admin/users", label: "User Management", icon: <PeopleIcon />, exact: true },
+            { to: "/admin/sftp-browser", label: "SFTP Browser", icon: <CloudDownloadIcon />, exact: true },
           ],
         },
       ]
