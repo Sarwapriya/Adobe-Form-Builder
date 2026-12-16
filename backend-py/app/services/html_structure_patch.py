@@ -68,8 +68,10 @@ from app.form_pipeline.form.definition import (
     CallingCodeFieldMeta,
     ConsentDefinition,
     FormDefinition,
+    LocaleCode,
     LocalizedFieldMeta,
     MobileNumberFieldMeta,
+    resolve_localized_text,
 )
 
 _FORM_CHECK_GROUP_OPEN_RE = re.compile(r'<div\s+class="form_check_group">')
@@ -567,12 +569,18 @@ def _patch_consent_group(
     return html
 
 
-def _patch_terms_link(html: str, new_definition: FormDefinition, variant: Literal["ff", "oc"]) -> Optional[str]:
+def _patch_terms_link(html: str, new_definition: FormDefinition, variant: Literal["ff", "oc"], locale: LocaleCode) -> Optional[str]:
     """The terms-and-conditions link is a single `<a>` with no wrapping
     `<div>` of its own (see `_terms_link`/`page_template.py`), sitting right
     after the `apiError` div inside the submit block — so it's found/removed
-    by matching the `<a>` tag itself rather than a div span."""
-    new_present = bool(new_definition.fields.termsAndConditions)
+    by matching the `<a>` tag itself rather than a div span. `new_present`
+    mirrors `_terms_link`'s own rule exactly: the field must be configured
+    *and* this HTML file's own locale must resolve to a non-empty URL, not
+    just "the field exists somewhere on the form" — otherwise a hand-edited
+    file for a locale deliberately left blank would have the link patched
+    back in the moment any other structural change triggers this merge."""
+    tc = new_definition.fields.termsAndConditions
+    new_present = bool(tc) and bool(resolve_localized_text(tc.urlByLocale if tc else None, locale, new_definition.meta.defaultLocale))
     match = _TERMS_LINK_RE.search(html)
     currently_present = match is not None
     if currently_present and not new_present:
@@ -582,7 +590,7 @@ def _patch_terms_link(html: str, new_definition: FormDefinition, variant: Litera
         anchor = _find_element_by_id(html, "apiError")
         if anchor is None:
             return None
-        fragment = _terms_link(new_definition, "form_bottom_terms" if variant == "oc" else "")
+        fragment = _terms_link(new_definition, "form_bottom_terms" if variant == "oc" else "", locale)
         insert_at = anchor[1]
         return html[:insert_at] + fragment + html[insert_at:]
     return html
@@ -682,16 +690,19 @@ def _patch_submit_confirmation_popup(html: str, new_definition: FormDefinition) 
 
 
 def patch_html_for_field_diff(
-    html: str, removed_consent_ids: list[str], new_definition: FormDefinition, variant: Literal["ff", "oc"]
+    html: str, removed_consent_ids: list[str], new_definition: FormDefinition, variant: Literal["ff", "oc"], locale: LocaleCode
 ) -> Optional[str]:
     """Reconciles every profile-field/consent unit in `html` against
     `new_definition` for one HTML file's `variant` — email/firstName/
     lastName only apply to the Full Form profile block (see `render_page`'s
     own `is_oc` branch: the One-Click call never passes them at all, so
     they're skipped here too rather than ever being inserted into an OC
-    file). Returns the patched HTML, or `None` the moment any step can't
-    find its expected anchor, signaling the caller to fall back to the
-    existing warn-and-confirm flow for this file instead of guessing."""
+    file). `locale` is this specific HTML file's own locale (see
+    `_patch_terms_link`, the one unit here whose presence is locale-
+    dependent, not just form-wide). Returns the patched HTML, or `None` the
+    moment any step can't find its expected anchor, signaling the caller to
+    fall back to the existing warn-and-confirm flow for this file instead of
+    guessing."""
     f = new_definition.fields
 
     patched = _patch_simple_top_unit(html, "countryCode", bool(f.countryCode), lambda: render_profile_fields(countryCode=f.countryCode), [])
@@ -725,7 +736,7 @@ def patch_html_for_field_diff(
         return None
     html = patched
 
-    patched = _patch_terms_link(html, new_definition, variant)
+    patched = _patch_terms_link(html, new_definition, variant, locale)
     if patched is None:
         return None
     html = patched

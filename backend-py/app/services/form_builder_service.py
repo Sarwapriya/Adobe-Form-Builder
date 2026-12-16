@@ -882,6 +882,12 @@ def publish_form(db: Session, form_id: str, user_id: str, force: bool = False) -
                 return "oc"
         return None
 
+    def _locale_for_html_path(path: str) -> Optional[str]:
+        for lang in file_names.languages:
+            if path in (lang.ffHtml, lang.ocHtml):
+                return lang.locale
+        return None
+
     # data.js is hand-edit-mergeable too (see data_js_patch.py's own doc
     # comment) — attempted unconditionally, not just under structural_change,
     # since data.js's content depends on nearly every field of the
@@ -939,7 +945,8 @@ def publish_form(db: Session, form_id: str, user_id: str, force: bool = False) -
             if existing_row.fileType != "html" or existing_row.editedAt is None:
                 continue
             variant = _variant_for_html_path(existing_row.fileName)
-            if variant is None:
+            locale = _locale_for_html_path(existing_row.fileName)
+            if variant is None or locale is None:
                 continue
             with open(absolute_file_path(existing_row.filePath), "r", encoding="utf-8", newline="") as fh:
                 current_content = fh.read()
@@ -949,7 +956,7 @@ def publish_form(db: Session, form_id: str, user_id: str, force: bool = False) -
                 else None
             )
             if patched is not None:
-                patched = patch_html_for_field_diff(patched, removed_consent_ids, definition, variant)
+                patched = patch_html_for_field_diff(patched, removed_consent_ids, definition, variant, locale)
             if patched is not None:
                 patched_html_by_name[existing_row.fileName] = patched
 

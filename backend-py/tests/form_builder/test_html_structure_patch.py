@@ -242,7 +242,7 @@ def _round_trip(old_fields: ProfileFieldSet, new_fields: ProfileFieldSet, varian
     old_structure = json.loads(compute_structure_fingerprint(_form(old_fields)))
     new_form = _form(new_fields)
     removed_consent_ids = diff_consents(old_structure, new_form)
-    return patch_html_for_field_diff(old_html, removed_consent_ids, new_form, variant)
+    return patch_html_for_field_diff(old_html, removed_consent_ids, new_form, variant, "en_GB")
 
 
 class TestPatchHtmlForFieldDiffTopGroup:
@@ -277,7 +277,7 @@ class TestPatchHtmlForFieldDiffTopGroup:
         old_html = _fresh_html(old).replace("<body>", "<body><!-- redirect handled elsewhere -->")
         old_structure = json.loads(compute_structure_fingerprint(_form(old)))
         new_form = _form(new)
-        patched = patch_html_for_field_diff(old_html, diff_consents(old_structure, new_form), new_form, "ff")
+        patched = patch_html_for_field_diff(old_html, diff_consents(old_structure, new_form), new_form, "ff", "en_GB")
         assert patched is not None
         assert "<!-- redirect handled elsewhere -->" in patched
         assert 'id="email"' in patched
@@ -467,7 +467,7 @@ class TestPatchHtmlForFieldDiffRecaptcha:
         old_html = _fresh_html(old).replace("<body>", "<body><!-- redirect handled elsewhere -->")
         old_structure = json.loads(compute_structure_fingerprint(_form(old)))
         new_form = _form(new)
-        patched = patch_html_for_field_diff(old_html, diff_consents(old_structure, new_form), new_form, "ff")
+        patched = patch_html_for_field_diff(old_html, diff_consents(old_structure, new_form), new_form, "ff", "en_GB")
         assert patched is not None
         assert "<!-- redirect handled elsewhere -->" in patched
         assert 'id="g-recaptcha"' in patched
@@ -495,7 +495,7 @@ class TestPatchHtmlForFieldDiffSubmitConfirmation:
         old_html = _fresh_html(old).replace("<body>", "<body><!-- redirect handled elsewhere -->")
         old_structure = json.loads(compute_structure_fingerprint(_form(old)))
         new_form = _form(new)
-        patched = patch_html_for_field_diff(old_html, diff_consents(old_structure, new_form), new_form, "ff")
+        patched = patch_html_for_field_diff(old_html, diff_consents(old_structure, new_form), new_form, "ff", "en_GB")
         assert patched is not None
         assert "<!-- redirect handled elsewhere -->" in patched
         assert 'id="submitIntentPopup"' not in patched
@@ -531,25 +531,25 @@ class TestPatchHtmlForFieldDiffFallback:
         new = _fields(email=LocalizedFieldMeta(labelByLocale={"en_GB": "Email"}))
         html = "<html><body>completely hand-rewritten, no recognizable structure left</body></html>"
         new_form = _form(new)
-        assert patch_html_for_field_diff(html, [], new_form, "ff") is None
+        assert patch_html_for_field_diff(html, [], new_form, "ff", "en_GB") is None
 
     def test_returns_none_when_form_bottom_group_itself_is_gone(self):
         old = _fields()
         html = _fresh_html(old).replace('<div class="form_bottom_group">', '<div class="hand_rewritten_bottom">')
         new = _fields(privacyPolicy=PrivacyPolicyMeta())
         new_form = _form(new)
-        assert patch_html_for_field_diff(html, [], new_form, "ff") is None
+        assert patch_html_for_field_diff(html, [], new_form, "ff", "en_GB") is None
 
     def test_returns_none_for_recaptcha_when_form_bottom_group_itself_is_gone(self):
         old = _fields()
         html = _fresh_html(old).replace('<div class="form_bottom_group">', '<div class="hand_rewritten_bottom">')
         new = _fields(recaptcha=ReCaptchaMeta())
         new_form = _form(new)
-        assert patch_html_for_field_diff(html, [], new_form, "ff") is None
+        assert patch_html_for_field_diff(html, [], new_form, "ff", "en_GB") is None
 
     def test_returns_none_for_submit_confirmation_when_overlay_div_is_gone(self):
         old = _fields(submitConfirmationEnabled=False)
         html = _fresh_html(old).replace('id="overlay"', 'id="overlayRenamed"')
         new = _fields()
         new_form = _form(new)
-        assert patch_html_for_field_diff(html, [], new_form, "ff") is None
+        assert patch_html_for_field_diff(html, [], new_form, "ff", "en_GB") is None
