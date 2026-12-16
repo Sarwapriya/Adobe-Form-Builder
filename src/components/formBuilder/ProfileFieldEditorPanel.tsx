@@ -456,19 +456,26 @@ export function ProfileFieldEditorPanel({ fieldKey }: { fieldKey: ProfileFieldKe
                 }))
               }
               onRejected={() =>
-                // Clears just the targeted locales back to blank — locales
-                // outside this upload's scope keep whatever they already had.
-                updateDefinition((d) => {
-                  const remaining = { ...d.fields.termsAndConditions!.urlByLocale };
-                  for (const code of uploadLocales) delete remaining[code];
-                  return {
-                    ...d,
-                    fields: {
-                      ...d.fields,
-                      termsAndConditions: { ...d.fields.termsAndConditions!, uploadedFileName: undefined, urlByLocale: remaining },
+                // Clears just the targeted locales back to blank — set to an
+                // explicit "", not deleted. resolveLocalizedText only falls back
+                // to the default locale's value when a key is *missing*, so a
+                // deleted key would silently resurrect the default locale's T&C
+                // link on this locale's page instead of actually hiding it.
+                // Locales outside this upload's scope keep whatever they already had.
+                updateDefinition((d) => ({
+                  ...d,
+                  fields: {
+                    ...d.fields,
+                    termsAndConditions: {
+                      ...d.fields.termsAndConditions!,
+                      uploadedFileName: undefined,
+                      urlByLocale: {
+                        ...d.fields.termsAndConditions!.urlByLocale,
+                        ...Object.fromEntries(uploadLocales.map((code) => [code, ""])),
+                      },
                     },
-                  };
-                })
+                  },
+                }))
               }
             />
             {termsAndConditions.uploadedFileName && <ConsentUrlSampleNote />}
