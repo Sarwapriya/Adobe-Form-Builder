@@ -154,6 +154,25 @@ def test_renders_terms_and_conditions_link_in_both_variants_only_when_configured
     assert "termsAndConditionsLink" in oc_idx.by_id
 
 
+def test_terms_and_conditions_link_omitted_on_a_locale_left_blank():
+    # A SELV-style form: the field is configured, but only for the default
+    # locale (en_GB here) -- ar_AE's own urlByLocale entry is an explicit "",
+    # not just missing, so it must not fall back to en_GB's URL.
+    form = sample_form_definition()
+    form.fields.termsAndConditions = {
+        "textByLocale": {"en_GB": "* Terms and conditions apply.", "ar_AE": ""},
+        "urlByLocale": {"en_GB": "https://example.com/terms.pdf", "ar_AE": ""},
+    }
+    config = default_builder_config()
+    file_names = resolve_file_names(form, config)
+
+    en_idx = _index(build_ff_html(form, config, file_names, "en_GB").contents)
+    assert "termsAndConditionsLink" in en_idx.by_id
+
+    ar_idx = _index(build_ff_html(form, config, file_names, "ar_AE").contents)
+    assert "termsAndConditionsLink" not in ar_idx.by_id
+
+
 def test_adobe_launch_tag_only_present_when_analytics_explicitly_enabled():
     without_analytics = _build_ff()
     assert "assets.adobedtm.com" not in without_analytics.contents

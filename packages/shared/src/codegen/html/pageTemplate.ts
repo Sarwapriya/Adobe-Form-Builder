@@ -1,4 +1,4 @@
-import type { FormDefinition, LocaleCode } from "../../form/formDefinition";
+import { resolveLocalizedText, type FormDefinition, type LocaleCode } from "../../form/formDefinition";
 import { languageFileNames, type FileNames } from "../fileNames";
 import type { BuilderConfig, FormVariant } from "../types";
 import { escapeHtml } from "../js/escaping";
@@ -69,13 +69,25 @@ const SUBMIT_INTENT_POPUP =
 // `fields[language]["termsAndConditions"]`/`["termsAndConditionsLink"]` (see
 // buildDataJs.ts and the reference scripts' own termsAndConditionsLink population
 // block), same convention as privacyPolicyLink just below. Rendered only when
-// `form.fields.termsAndConditions` is set — an unconfigured form shows no link at
-// all rather than the previously-hardcoded, campaign-specific Samsung PDF link.
-const termsLink = (form: FormDefinition, extraClass: string) =>
-  form.fields.termsAndConditions
-    ? `<a${extraClass ? ` class="${extraClass}"` : ""} style="text-align:center" href="#" target="_blank" id="termsAndConditionsLink">` +
-      '<span></span><img class="form_bottom_img" src="blue_arr.png"></a>'
-    : "";
+// `form.fields.termsAndConditions` is set *and* this specific page's own locale
+// resolves to a non-empty URL (via resolveLocalizedText's usual fall-back-to-
+// default-locale-then-"" rule) — an unconfigured form, or one locale among
+// several that was deliberately left blank (e.g. a SELV-style form wanting the
+// link on en_JO/ar_JO only), shows no link at all on that page, rather than a
+// dangling blue-arrow image with an empty href. This is a generation-time,
+// per-locale-HTML-file decision, same as every other structural (DOM
+// presence/absence) choice in this function — it doesn't react to a `?lang=`
+// override switching the *same* page to a different language at runtime.
+const termsLink = (form: FormDefinition, extraClass: string, locale: LocaleCode) => {
+  const tc = form.fields.termsAndConditions;
+  if (!tc) return "";
+  const url = resolveLocalizedText(tc.urlByLocale, locale, form.meta.defaultLocale);
+  if (!url) return "";
+  return (
+    `<a${extraClass ? ` class="${extraClass}"` : ""} style="text-align:center" href="#" target="_blank" id="termsAndConditionsLink">` +
+    '<span></span><img class="form_bottom_img" src="blue_arr.png"></a>'
+  );
+};
 
 /**
  * Renders the full page for either variant. Both FF and OC share the same overall
@@ -199,7 +211,7 @@ export function renderPage(
   const submitBlock =
     '<button class="disabled" disabled id="btnSubmit"></button>' +
     '<div class="error" id="apiError" style="display:none"></div>' +
-    termsLink(form, isOc ? "form_bottom_terms" : "");
+    termsLink(form, isOc ? "form_bottom_terms" : "", files.locale);
 
   // OC's floating form_bottom_bar has no room for the consent group inside it (it's
   // a fixed-position bar with just the submit button/terms link — see reference

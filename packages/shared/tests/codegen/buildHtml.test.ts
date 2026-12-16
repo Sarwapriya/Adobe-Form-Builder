@@ -112,6 +112,25 @@ describe("buildFfHtml", () => {
     expect(ocDoc.querySelector("#termsAndConditionsLink")).not.toBeNull();
   });
 
+  it("omits the Terms and Conditions link on a locale that was left blank, even though another locale has it", () => {
+    // A SELV-style form: the field is configured, but only for the default
+    // locale (en_GB here) -- ar_AE's own urlByLocale entry is an explicit "",
+    // not just missing, so it must not fall back to en_GB's URL.
+    const form = sampleFormDefinition();
+    form.fields.termsAndConditions = {
+      textByLocale: { en_GB: "* Terms and conditions apply.", ar_AE: "" },
+      urlByLocale: { en_GB: "https://example.com/terms.pdf", ar_AE: "" },
+    };
+    const config = defaultBuilderConfig();
+    const fileNames = resolveFileNames(form, config);
+
+    const enDoc = new DOMParser().parseFromString(buildFfHtml(form, config, fileNames, "en_GB").contents, "text/html");
+    expect(enDoc.querySelector("#termsAndConditionsLink")).not.toBeNull();
+
+    const arDoc = new DOMParser().parseFromString(buildFfHtml(form, config, fileNames, "ar_AE").contents, "text/html");
+    expect(arDoc.querySelector("#termsAndConditionsLink")).toBeNull();
+  });
+
   it("only includes the Adobe Launch tag when analytics is explicitly enabled — it's Samsung's live production tag and actively rewrites/clears the page outside Samsung's own site", () => {
     const form = sampleFormDefinition();
     const withoutAnalytics = buildFfHtml(form, defaultBuilderConfig(), resolveFileNames(form, defaultBuilderConfig()));

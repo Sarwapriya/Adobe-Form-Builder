@@ -621,7 +621,9 @@ export function PredefinedFieldToggles({
       </Typography>
       <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: "block" }}>
         An optional informational link shown next to the Submit button. You can publish without setting it — a
-        subsidiary user can also add their own locale's wording/link later.
+        subsidiary user can also add their own locale's wording/link later. This switch turns the field on/off for
+        the whole form; to show it on some locales but not others, leave Wording and Link URL blank for the locales
+        you don't want it on (switch locale tabs above) instead of using a separate per-locale switch.
       </Typography>
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <Chip

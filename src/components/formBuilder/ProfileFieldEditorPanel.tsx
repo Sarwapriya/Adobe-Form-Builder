@@ -380,7 +380,8 @@ export function ProfileFieldEditorPanel({ fieldKey }: { fieldKey: ProfileFieldKe
         <Alert severity="info" sx={{ borderRadius: 2 }}>
           An optional informational link shown next to the Submit button — not a checkbox, nothing to gate Submit
           on. You can publish without filling this in; a subsidiary user can also add their own locale's wording
-          and link later, from the Translate & Extend page.
+          and link later, from the Translate & Extend page. Leaving Wording/Link URL blank for a locale hides this
+          link on that locale's page, even while other locales have it.
         </Alert>
         {localeHint}
         <TextField

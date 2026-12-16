@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from ...form.definition import FormDefinition, FormVariant
+from ...form.definition import FormDefinition, FormVariant, resolve_localized_text
 from ..escaping import escape_html
 from ..file_names import FileNames, language_file_names
 from ..types import BuilderConfig
@@ -72,8 +72,17 @@ def _recaptcha_widget() -> str:
     return '<div class="g-recaptcha" id="g-recaptcha"></div><div class="error" id="reCaptchaRequired" style="display:none"></div>'
 
 
-def _terms_link(form: FormDefinition, extra_class: str) -> str:
-    if not form.fields.termsAndConditions:
+def _terms_link(form: FormDefinition, extra_class: str, locale: str) -> str:
+    """Rendered only when fields.termsAndConditions is set *and* this page's own
+    locale resolves to a non-empty URL (see pageTemplate.ts's own doc comment on
+    _terms_link's TS counterpart for the full rationale) -- a locale deliberately
+    left blank (e.g. a SELV-style form wanting the link on en_JO/ar_JO only) gets
+    no link at all, rather than a dangling blue-arrow image with an empty href."""
+    tc = form.fields.termsAndConditions
+    if not tc:
+        return ""
+    url = resolve_localized_text(tc.urlByLocale, locale, form.meta.defaultLocale)
+    if not url:
         return ""
     class_attr = f' class="{extra_class}"' if extra_class else ""
     return (
@@ -174,7 +183,8 @@ def render_page(
 
     submit_block = (
         '<button class="disabled" disabled id="btnSubmit"></button>'
-        '<div class="error" id="apiError" style="display:none"></div>' + _terms_link(form, "form_bottom_terms" if is_oc else "")
+        '<div class="error" id="apiError" style="display:none"></div>'
+        + _terms_link(form, "form_bottom_terms" if is_oc else "", files.locale)
     )
 
     # OC's floating form_bottom_bar has no room for the consent group inside it,
