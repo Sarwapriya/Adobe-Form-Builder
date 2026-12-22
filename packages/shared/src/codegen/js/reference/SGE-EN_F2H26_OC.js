@@ -502,7 +502,11 @@ $(document).ready(function ()
                 var fullNumber = "+" + callingCode + value;
                 try {
                     var phoneNumber = libphonenumber.parsePhoneNumberFromString(fullNumber);
-                    return phoneNumber && phoneNumber.isValid();
+                    // Must be a strict boolean: Parsley only treats an explicit `false`
+                    // return as invalid, so a too-short value (where parsePhoneNumberFromString
+                    // can't even attempt a match and returns `undefined`) was silently
+                    // passing validation instead of being rejected.
+                    return !!(phoneNumber && phoneNumber.isValid());
                 } catch (e) {
                     return false;
                 }
