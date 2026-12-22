@@ -87,7 +87,7 @@ def render_profile_fields(
             'data-parsley-mobile-number-by-country="true" data-parsley-mobile-number-by-country-message="Enter a valid mobile number" '
             f'{required_attr}'
             'data-parsley-type-message="Digits are allowed" data-parsley-type="digits" data-pt-api="y" id="mobileNumber" '
-            'maxlength="10" name="mobileNumber" placeholder="" spellcheck="false" type="text">'
+            'maxlength="11" name="mobileNumber" placeholder="" spellcheck="false" type="text">'
             '<div class="btn_clear"></div></div></div></div>'
         )
 
