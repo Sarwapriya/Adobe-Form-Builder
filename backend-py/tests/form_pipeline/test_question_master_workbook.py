@@ -117,8 +117,11 @@ def test_csv_round_trips_headers_and_row_content_plain_and_unencrypted():
     raw = build_question_master_csv(_SAMPLE_ROWS)
     assert isinstance(raw, bytes)
 
-    text = raw.decode("utf-8")
-    # Readable as plain text, no encryption/encoding tricks.
+    # UTF-8 BOM up front (so Excel/other sniffers render non-Latin scripts
+    # correctly) — still plain, unencrypted text underneath.
+    assert raw.startswith(b"\xef\xbb\xbf")
+
+    text = raw.decode("utf-8-sig")
     assert "الاسم الأول" in text
     assert "FIRSTNAME" in text
 
@@ -139,5 +142,5 @@ def test_csv_round_trips_headers_and_row_content_plain_and_unencrypted():
 
 def test_csv_produces_header_only_for_zero_rows():
     raw = build_question_master_csv([])
-    rows = list(csv.reader(StringIO(raw.decode("utf-8"))))
+    rows = list(csv.reader(StringIO(raw.decode("utf-8-sig"))))
     assert rows == [list(_COLUMNS)]

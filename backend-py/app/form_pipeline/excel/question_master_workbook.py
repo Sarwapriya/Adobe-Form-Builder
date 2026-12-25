@@ -53,10 +53,17 @@ def build_question_master_csv(rows: list[QuestionMasterRow]) -> bytes:
     """Same rows/column order as `build_question_master_workbook`, as a plain
     UTF-8 CSV instead of an `.xlsx` — this is the file pushed to Adobe's SFTP
     QuestionMaster ingest folder (see sftp_service.deploy_question_master_file),
-    which expects a readable, unencrypted CSV rather than a spreadsheet."""
+    which expects a readable, unencrypted CSV rather than a spreadsheet.
+
+    Encoded as UTF-8 WITH a BOM (`utf-8-sig`) — still plain, unencrypted text,
+    but the 3-byte signature is what makes Excel (and most other tools that
+    sniff a file's encoding rather than assume UTF-8) render right-to-left
+    scripts like Arabic/Hebrew/Kurdish correctly instead of as mojibake.
+    Plain `utf-8` with no BOM is indistinguishable, to a sniffer, from the
+    legacy single-byte codepage Excel falls back to otherwise."""
     buffer = StringIO(newline="")
     writer = csv.writer(buffer)
     writer.writerow(_COLUMNS)
     for row in rows:
         writer.writerow([row[column] for column in _COLUMNS])
-    return buffer.getvalue().encode("utf-8")
+    return buffer.getvalue().encode("utf-8-sig")
