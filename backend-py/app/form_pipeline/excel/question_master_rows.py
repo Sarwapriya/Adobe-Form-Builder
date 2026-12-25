@@ -18,7 +18,7 @@ from ..form.definition import ControlType, FormDefinition, LocaleCode, ProfileFi
 # Some downstream import of this report caps every cell at 255 characters.
 _MAX_CELL_LENGTH = 255
 
-QuestionMasterType = Literal["Free text", "checkbox", "dropdown", "Single", "Multi"]
+QuestionMasterType = Literal["Free text", "checkbox", "dropdown", "Single", "Multi", "Number"]
 YesNo = Literal["Y", "N"]
 LocalYn = Literal["Standard", "Local"]
 
@@ -202,19 +202,24 @@ def _build_profile_field_rows(fields: ProfileFieldSet, locale: LocaleCode, defau
                 answer_text_alias="1 or 0",
             )
         )
-    if fields.countryCode:
-        rows.append(
-            _self_referential_row(
-                question_code="Country",
-                question_text_full=resolve_localized_text(fields.countryCode.labelByLocale, locale, default_locale),
-                question_text_alias="COUNTRY",
-                mandatory_yn="Y",
-                local_yn="Local",
-                type="dropdown",
-                answer_code="Country",
-                answer_text_alias="COUNTRY",
-            )
+    # Always present, one fixed row per locale regardless of whether this
+    # form's own ProfileFieldSet has a countryCode field configured — every
+    # subsidiary's reference Question Master has this exact row (literal
+    # "Country"/"COUNTRY" text, never locale-translated) right after
+    # marketing consent, ahead of the actual questions.
+    rows.append(
+        _FieldRow(
+            question_code="Country",
+            question_text_full="Country",
+            question_text_alias="COUNTRY",
+            mandatory_yn="N",
+            local_yn="Local",
+            type="dropdown",
+            answer_code="COUNTRY",
+            answer_text_full="COUNTRY",
+            answer_text_alias="COUNTRY",
         )
+    )
     if fields.termsAndConditions:
         rows.append(
             _self_referential_row(
@@ -291,6 +296,24 @@ def _build_question_rows(question: QuestionDefinition, locale: LocaleCode, defau
     ]
 
 
+def _question_count_row(question_count: int) -> _FieldRow:
+    """Always the first row of each locale's block — a fixed-shape summary
+    row reporting how many actual questions (not profile fields) this form
+    has, matching every subsidiary's reference Question Master."""
+    count_text = str(question_count)
+    return _FieldRow(
+        question_code="Question Count",
+        question_text_full="Number of Question",
+        question_text_alias="No_Q",
+        mandatory_yn="Y",
+        local_yn="Standard",
+        type="Number",
+        answer_code="No_Q",
+        answer_text_full=count_text,
+        answer_text_alias=count_text,
+    )
+
+
 def build_question_master_rows(form: FormDefinition, division: str, project: str) -> list[QuestionMasterRow]:
     """Pure projection of a single subsidiary's `FormDefinition` into Question
     Master rows — one row per (locale, profile field or question answer)."""
@@ -307,6 +330,8 @@ def build_question_master_rows(form: FormDefinition, division: str, project: str
             "country_alpha_2": _country_alpha_2(locale),
             "locale": locale,
         }
+
+        rows.append(_clamp_row(QuestionMasterRow(**base, **_question_count_row(len(form.questions)))))
 
         for field_row in _build_profile_field_rows(form.fields, locale, default_locale):
             rows.append(_clamp_row(QuestionMasterRow(**base, **field_row)))

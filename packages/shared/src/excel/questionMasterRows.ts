@@ -30,9 +30,10 @@ export interface QuestionMasterRow {
   local_yn: "Standard" | "Local";
   /** "Free text" (name/email/mobile/free-text questions), "checkbox" (Privacy Policy,
    * Marketing Opt-in, extra consents), "dropdown" (Country, dropdown-control
-   * questions), "Single" (radio-control questions), or "Multi" (checkbox-control
-   * questions) — matches the reference workbooks' own `type` values. */
-  type: "Free text" | "checkbox" | "dropdown" | "Single" | "Multi";
+   * questions), "Single" (radio-control questions), "Multi" (checkbox-control
+   * questions), or "Number" (the per-locale Question Count summary row) — matches
+   * the reference workbooks' own `type` values. */
+  type: "Free text" | "checkbox" | "dropdown" | "Single" | "Multi" | "Number";
   /** The generated form's own DOM id for whatever this row describes — `A1`/`A2`/... for
    * a question's answer (see `domIds.answerDomKey`, the "A1" part of the rendered
    * `Q1A1` input id), or the field's own fixed input id (`firstName`, `email`,
@@ -208,22 +209,21 @@ function buildProfileFieldRows(fields: ProfileFieldSet, locale: LocaleCode, defa
       ),
     );
   }
-  if (fields.countryCode) {
-    rows.push(
-      selfReferentialRow(
-        {
-          question_code: "Country",
-          question_text_full: resolveLocalizedText(fields.countryCode.labelByLocale, locale, defaultLocale),
-          question_text_alias: "COUNTRY",
-          mandatory_yn: "Y",
-          local_yn: "Local",
-        },
-        "dropdown",
-        "Country",
-        "COUNTRY",
-      ),
-    );
-  }
+  // Always present, one fixed row per locale regardless of whether this form's own
+  // ProfileFieldSet has a countryCode field configured — every subsidiary's reference
+  // Question Master has this exact row (literal "Country"/"COUNTRY" text, never
+  // locale-translated) right after marketing consent, ahead of the actual questions.
+  rows.push({
+    question_code: "Country",
+    question_text_full: "Country",
+    question_text_alias: "COUNTRY",
+    mandatory_yn: "N",
+    local_yn: "Local",
+    type: "dropdown",
+    answer_code: "COUNTRY",
+    answer_text_full: "COUNTRY",
+    answer_text_alias: "COUNTRY",
+  });
   if (fields.termsAndConditions) {
     rows.push(
       selfReferentialRow(
@@ -298,6 +298,24 @@ function buildQuestionRows(
   }));
 }
 
+/** Always the first row of each locale's block — a fixed-shape summary row reporting
+ * how many actual questions (not profile fields) this form has, matching every
+ * subsidiary's reference Question Master. */
+function questionCountRow(questionCount: number): FieldRow {
+  const countText = String(questionCount);
+  return {
+    question_code: "Question Count",
+    question_text_full: "Number of Question",
+    question_text_alias: "No_Q",
+    mandatory_yn: "Y",
+    local_yn: "Standard",
+    type: "Number",
+    answer_code: "No_Q",
+    answer_text_full: countText,
+    answer_text_alias: countText,
+  };
+}
+
 /**
  * Pure projection of a single subsidiary's `FormDefinition` into Question Master rows —
  * one row per (locale, profile field or question answer). `division` and `project` are
@@ -315,6 +333,8 @@ export function buildQuestionMasterRows(form: FormDefinition, division: string, 
   for (const localeInfo of form.locales) {
     const locale = localeInfo.code;
     const base = { division, project, subsidiary, country_alpha_2: countryAlpha2(locale), locale };
+
+    rows.push(clampRow({ ...base, ...questionCountRow(form.questions.length) }));
 
     for (const fieldRow of buildProfileFieldRows(form.fields, locale, defaultLocale)) {
       rows.push(clampRow({ ...base, ...fieldRow }));

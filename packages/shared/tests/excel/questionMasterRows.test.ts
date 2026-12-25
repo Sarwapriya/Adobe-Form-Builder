@@ -113,7 +113,7 @@ describe("buildQuestionMasterRows", () => {
     const byCode = Object.fromEntries(enRows.map((r) => [r.answer_code, r]));
     expect(byCode["mobileNumber"].local_yn).toBe("Local");
     expect(byCode["PRIVACY POLICY_YN"].local_yn).toBe("Local");
-    expect(byCode["Country"].local_yn).toBe("Local");
+    expect(byCode["COUNTRY"].local_yn).toBe("Local");
 
     expect(byCode["firstName"].local_yn).toBe("Standard");
     expect(byCode["lastName"].local_yn).toBe("Standard");
@@ -198,5 +198,42 @@ describe("buildQuestionMasterRows", () => {
     const noExtras = buildQuestionMasterRows(form, "MX", "F2H26");
     expect(noExtras.some((r) => r.question_code === "TERMS_AND_CONDITIONS")).toBe(false);
     expect(noExtras.some((r) => r.question_code === "consentExtra1")).toBe(false);
+  });
+
+  it("puts a fixed Question Count row first in each locale's block, counting actual questions", () => {
+    expect(enRows[0].question_code).toBe("Question Count");
+    expect(enRows[0].question_text_full).toBe("Number of Question");
+    expect(enRows[0].question_text_alias).toBe("No_Q");
+    expect(enRows[0].mandatory_yn).toBe("Y");
+    expect(enRows[0].local_yn).toBe("Standard");
+    expect(enRows[0].type).toBe("Number");
+    expect(enRows[0].answer_code).toBe("No_Q");
+    // sampleForm() has 3 questions (Q1, Q2, Q3).
+    expect(enRows[0].answer_text_full).toBe("3");
+    expect(enRows[0].answer_text_alias).toBe("3");
+
+    expect(arRows[0].question_code).toBe("Question Count");
+  });
+
+  it("always emits a fixed Country row right after marketing consent, even with no countryCode field configured", () => {
+    const form = sampleForm();
+    delete form.fields.countryCode;
+    const rows = buildQuestionMasterRows(form, "MX", "F2H26").filter((r) => r.locale === "en_GB");
+    const countryRows = rows.filter((r) => r.question_code === "Country");
+
+    expect(countryRows).toHaveLength(1);
+    const row = countryRows[0];
+    expect(row.question_text_full).toBe("Country");
+    expect(row.question_text_alias).toBe("COUNTRY");
+    expect(row.mandatory_yn).toBe("N");
+    expect(row.local_yn).toBe("Local");
+    expect(row.type).toBe("dropdown");
+    expect(row.answer_code).toBe("COUNTRY");
+    expect(row.answer_text_full).toBe("COUNTRY");
+    expect(row.answer_text_alias).toBe("COUNTRY");
+
+    const codes = rows.map((r) => r.question_code);
+    expect(codes.indexOf("Country")).toBe(codes.indexOf("MKT_AGE_YN") + 1);
+    expect(codes.indexOf("Country")).toBeLessThan(codes.indexOf("Q1"));
   });
 });

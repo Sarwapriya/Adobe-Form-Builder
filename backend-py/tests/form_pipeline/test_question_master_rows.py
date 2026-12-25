@@ -115,7 +115,7 @@ def test_classifies_local_yn_correctly():
     by_code = {r["answer_code"]: r for r in en_rows}
     assert by_code["mobileNumber"]["local_yn"] == "Local"
     assert by_code["PRIVACY POLICY_YN"]["local_yn"] == "Local"
-    assert by_code["Country"]["local_yn"] == "Local"
+    assert by_code["COUNTRY"]["local_yn"] == "Local"
 
     assert by_code["firstName"]["local_yn"] == "Standard"
     assert by_code["lastName"]["local_yn"] == "Standard"
@@ -200,3 +200,47 @@ def test_omits_rows_for_absent_optional_fields():
     no_extras = build_question_master_rows(form, "MX", "F2H26")
     assert not any(r["question_code"] == "TERMS_AND_CONDITIONS" for r in no_extras)
     assert not any(r["question_code"] == "consentExtra1" for r in no_extras)
+
+
+def test_question_count_row_is_first_per_locale_and_counts_actual_questions():
+    rows = build_question_master_rows(_sample_form(), "MX", "F2H26")
+    en_rows = [r for r in rows if r["locale"] == "en_GB"]
+    ar_rows = [r for r in rows if r["locale"] == "ar_PS"]
+
+    assert en_rows[0]["question_code"] == "Question Count"
+    assert en_rows[0]["question_text_full"] == "Number of Question"
+    assert en_rows[0]["question_text_alias"] == "No_Q"
+    assert en_rows[0]["mandatory_yn"] == "Y"
+    assert en_rows[0]["local_yn"] == "Standard"
+    assert en_rows[0]["type"] == "Number"
+    assert en_rows[0]["answer_code"] == "No_Q"
+    # _sample_form() has 3 questions (Q1, Q2, Q3).
+    assert en_rows[0]["answer_text_full"] == "3"
+    assert en_rows[0]["answer_text_alias"] == "3"
+
+    # First row of every locale's own block, not just the first row overall.
+    assert ar_rows[0]["question_code"] == "Question Count"
+
+
+def test_country_row_is_unconditional_and_fixed():
+    form = _sample_form()
+    form.fields.countryCode = None  # even with no countryCode profile field configured...
+    rows = build_question_master_rows(form, "MX", "F2H26")
+    en_rows = [r for r in rows if r["locale"] == "en_GB"]
+    country_rows = [r for r in en_rows if r["question_code"] == "Country"]
+
+    assert len(country_rows) == 1  # ...the row is still emitted, exactly once
+    row = country_rows[0]
+    assert row["question_text_full"] == "Country"
+    assert row["question_text_alias"] == "COUNTRY"
+    assert row["mandatory_yn"] == "N"
+    assert row["local_yn"] == "Local"
+    assert row["type"] == "dropdown"
+    assert row["answer_code"] == "COUNTRY"
+    assert row["answer_text_full"] == "COUNTRY"
+    assert row["answer_text_alias"] == "COUNTRY"
+
+    # Positioned right after marketing consent, ahead of the real questions.
+    codes = [r["question_code"] for r in en_rows]
+    assert codes.index("Country") == codes.index("MKT_AGE_YN") + 1
+    assert codes.index("Country") < codes.index("Q1")
