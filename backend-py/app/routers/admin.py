@@ -193,6 +193,9 @@ def _serialize_question_master_version(v) -> dict:
         "generatedByUserId": v.generatedByUserId,
         "generatedAt": v.generatedAt,
         "source": v.source,
+        "csvAvailable": bool(v.csvFilePath),
+        "lastDeployedAt": v.lastDeployedAt,
+        "lastDeployEnvironment": v.lastDeployEnvironment,
     }
 
 
@@ -207,6 +210,7 @@ def _serialize_sftp_settings(s: sftp_settings_service.SftpDeploymentSettings) ->
             "remotePath": t.remotePath,
             "apiEndpoint": t.apiEndpoint,
             "resourceTrackingBaseUrl": t.resourceTrackingBaseUrl,
+            "questionMasterRemotePath": t.questionMasterRemotePath,
         }
 
     return {"activeEnvironment": s.activeEnvironment, "staging": target(s.staging), "production": target(s.production)}
@@ -1131,8 +1135,17 @@ class SftpTargetBody(BaseModel):
     remotePath: str = Field(min_length=1)
     apiEndpoint: str = Field(min_length=1)
     resourceTrackingBaseUrl: str = Field(min_length=1)
+    questionMasterRemotePath: str = Field(min_length=1)
 
-    @field_validator("host", "username", "privateKeyPath", "remotePath", "apiEndpoint", "resourceTrackingBaseUrl")
+    @field_validator(
+        "host",
+        "username",
+        "privateKeyPath",
+        "remotePath",
+        "apiEndpoint",
+        "resourceTrackingBaseUrl",
+        "questionMasterRemotePath",
+    )
     @classmethod
     def _trim(cls, v: str) -> str:
         v = v.strip()
@@ -1161,6 +1174,7 @@ def patch_deployment_settings(environment: str, body: SftpTargetBody, db: Sessio
             remotePath=body.remotePath,
             apiEndpoint=body.apiEndpoint,
             resourceTrackingBaseUrl=body.resourceTrackingBaseUrl,
+            questionMasterRemotePath=body.questionMasterRemotePath,
         ),
     )
     return _serialize_sftp_settings(sftp_settings_service.get_sftp_deployment_settings(db))
@@ -1421,6 +1435,44 @@ def download_question_master_version(id: str, db: Session = Depends(get_db)) -> 
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{result.file_name}"'},
     )
+
+
+# Plain, unencrypted CSV counterpart of the .xlsx above — same rows, the
+# format Adobe's SFTP QuestionMaster ingest folder expects.
+@router.get("/question-master/versions/{id}/download-csv")
+def download_question_master_version_csv(id: str, db: Session = Depends(get_db)) -> Response:
+    result = question_master_service.get_version_csv(db, id)
+    if result.outcome == "not_found":
+        raise HTTPException(status_code=404, detail="Question Master version not found")
+    if result.outcome == "no_csv":
+        raise HTTPException(status_code=409, detail="This version has no CSV — generate a new Question Master version to get one")
+    return Response(
+        content=result.data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{result.file_name}"'},
+    )
+
+
+# Pushes this version's plain CSV to the active SFTP target's Question-Master
+# remote path (Configuration > Deployment). See
+# question_master_service.deploy_version / sftp_service.deploy_question_master_file.
+@router.post("/question-master/versions/{id}/deploy")
+def deploy_question_master_version(id: str, db: Session = Depends(get_db)) -> dict:
+    result = question_master_service.deploy_version(db, id)
+    if result.outcome == "not_found":
+        raise HTTPException(status_code=404, detail="Question Master version not found")
+    if result.outcome == "no_csv":
+        raise HTTPException(status_code=409, detail="This version has no CSV — generate a new Question Master version to get one")
+    assert result.version is not None and result.deployment is not None
+    return {
+        "version": _serialize_question_master_version(result.version),
+        "deployment": {
+            "ok": result.deployment.ok,
+            "filesDeployed": result.deployment.filesDeployed,
+            "error": result.deployment.error,
+            "environment": result.deployment.environment,
+        },
+    }
 
 
 # --- Dashboard -----------------------------------------------------------------

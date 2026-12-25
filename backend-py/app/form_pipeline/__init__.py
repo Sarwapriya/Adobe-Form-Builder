@@ -32,7 +32,7 @@ from .codegen.file_names import FileNames, LanguageFileNames, language_file_name
 from .codegen.generate import generate_solution
 from .codegen.types import AnalyticsConfig, BuilderConfig, FormVariant, GeneratedFile, default_builder_config
 from .excel.question_master_rows import QuestionMasterRow, build_question_master_rows
-from .excel.question_master_workbook import build_question_master_workbook
+from .excel.question_master_workbook import build_question_master_csv, build_question_master_workbook
 from .excel.types import Issue, ParsedWorkbook, RawRow, ValidationResult, WorkbookMeta
 from .form.calling_codes import CALLING_CODES, CallingCodeEntry, find_calling_code_entry
 from .form.contribution import (
@@ -80,6 +80,7 @@ __all__ = [
     "QuestionMasterRow",
     "build_question_master_rows",
     "build_question_master_workbook",
+    "build_question_master_csv",
     # form/definition
     "AnswerDefinition",
     "CallingCodeFieldMeta",

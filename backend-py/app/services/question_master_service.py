@@ -4,19 +4,27 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Literal, Optional
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.form_pipeline import FormDefinition, QuestionMasterRow, build_question_master_rows, build_question_master_workbook
+from app.form_pipeline import (
+    FormDefinition,
+    QuestionMasterRow,
+    build_question_master_csv,
+    build_question_master_rows,
+    build_question_master_workbook,
+)
 from app.models.form import Form
 from app.models.form_version import FormVersion
 from app.models.project_code import ProjectCode
 from app.models.question_master_version import QuestionMasterVersion
 from app.models.subsidiary import Subsidiary
-from app.services.file_service import absolute_file_path, save_question_master_file
+from app.services.file_service import absolute_file_path, save_question_master_csv_file, save_question_master_file
 from app.services.form_contribution_service import list_contributions_for_form
+from app.services.sftp_service import SftpDeployResult, deploy_question_master_file
 
 
 def _has_pending_contribution(db: Session, form_id: str) -> bool:
@@ -117,8 +125,10 @@ def generate_question_master(
         subsidiary_ids.add(form.subsidiaryId)
 
     workbook_bytes = build_question_master_workbook(all_rows)
+    csv_bytes = build_question_master_csv(all_rows)
     id = str(uuid.uuid4())
     file_path = save_question_master_file(project_code, id, workbook_bytes)
+    csv_file_path = save_question_master_csv_file(project_code, id, csv_bytes)
 
     next_version_row = db.execute(
         text(
@@ -135,6 +145,7 @@ def generate_question_master(
         version=next_version,
         division=division,
         filePath=file_path,
+        csvFilePath=csv_file_path,
         subsidiaryCount=len(subsidiary_ids),
         totalRows=len(all_rows),
         generatedByUserId=generated_by_user_id,
@@ -176,3 +187,67 @@ def get_version_file(db: Session, id: str) -> GetVersionFileResult:
         data=data,
         file_name=f"QuestionMaster_{version.projectCode}_v{version.version}.xlsx",
     )
+
+
+GetVersionCsvOutcome = Literal["not_found", "no_csv", "ok"]
+
+
+@dataclass
+class GetVersionCsvResult:
+    outcome: GetVersionCsvOutcome
+    data: Optional[bytes] = None
+    file_name: Optional[str] = None
+
+
+def get_version_csv(db: Session, id: str) -> GetVersionCsvResult:
+    """The plain, unencrypted CSV counterpart of `get_version_file` — same
+    rows, the format Adobe's SFTP QuestionMaster ingest folder expects.
+    `no_csv` covers a version generated before this column existed."""
+    version = db.get(QuestionMasterVersion, id)
+    if version is None:
+        return GetVersionCsvResult(outcome="not_found")
+    if not version.csvFilePath:
+        return GetVersionCsvResult(outcome="no_csv")
+    with open(absolute_file_path(version.csvFilePath), "rb") as f:
+        data = f.read()
+    return GetVersionCsvResult(
+        outcome="ok",
+        data=data,
+        file_name=f"QuestionMaster_{version.projectCode}_v{version.version}.csv",
+    )
+
+
+DeployVersionOutcome = Literal["not_found", "no_csv", "ok"]
+
+
+@dataclass
+class DeployVersionResult:
+    outcome: DeployVersionOutcome
+    version: Optional[QuestionMasterVersion] = None
+    deployment: Optional[SftpDeployResult] = None
+
+
+def deploy_version(db: Session, id: str) -> DeployVersionResult:
+    """The explicit "push to Adobe over SFTP" action for one already-generated
+    Question Master version — pushes its plain CSV (see `get_version_csv`) to
+    the active SFTP target's Question-Master remote path (Configuration >
+    Deployment; independently configurable per environment from the form
+    files' own remote path). Best-effort, same contract as
+    form_builder_service.deploy_form: a failed push is reported back, not
+    raised, and never corrupts the version row."""
+    version = db.get(QuestionMasterVersion, id)
+    if version is None:
+        return DeployVersionResult(outcome="not_found")
+    if not version.csvFilePath:
+        return DeployVersionResult(outcome="no_csv")
+
+    remote_file_name = f"QuestionMaster_{version.projectCode}_v{version.version}.csv"
+    deployment = deploy_question_master_file(db, absolute_file_path(version.csvFilePath), remote_file_name)
+
+    if deployment.ok:
+        version.lastDeployedAt = datetime.now(timezone.utc)
+        version.lastDeployEnvironment = deployment.environment
+        db.commit()
+        db.refresh(version)
+
+    return DeployVersionResult(outcome="ok", version=version, deployment=deployment)

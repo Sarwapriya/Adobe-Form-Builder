@@ -144,9 +144,12 @@ def _mkdir_p(sftp: paramiko.SFTPClient, remote_directory: str) -> None:
                 pass
 
 
-def deploy_generated_files(db: Session, files: list[SftpDeployFile]) -> SftpDeployResult:
+def deploy_generated_files(db: Session, files: list[SftpDeployFile], *, remote_path: str | None = None) -> SftpDeployResult:
     """Best-effort push of a just-published form's generated output files to
-    the active SFTP deployment target. Never raises."""
+    the active SFTP deployment target. `remote_path` defaults to the
+    target's own `remotePath` (forms); pass an override to push somewhere
+    else on the same host/credentials — see `deploy_question_master_file`.
+    Never raises."""
     settings = get_sftp_deployment_settings(db)
     environment = settings.activeEnvironment
     target = settings.production if environment == "production" else settings.staging
@@ -157,15 +160,16 @@ def deploy_generated_files(db: Session, files: list[SftpDeployFile]) -> SftpDepl
     if not files:
         return SftpDeployResult(ok=True, environment=environment, filesDeployed=0)
 
-    log_context = {"host": target.host, "username": target.username, "remotePath": target.remotePath, "fileCount": len(files)}
+    effective_remote_path = remote_path or target.remotePath
+    log_context = {"host": target.host, "username": target.username, "remotePath": effective_remote_path, "fileCount": len(files)}
     sock: socket.socket | None = None
     transport: paramiko.Transport | None = None
     try:
         sock, transport, sftp = _connect(target)
 
-        _mkdir_p(sftp, target.remotePath)
+        _mkdir_p(sftp, effective_remote_path)
 
-        remote_base = target.remotePath.rstrip("/")
+        remote_base = effective_remote_path.rstrip("/")
         for file in files:
             remote_file_path = f"{remote_base}/{file.remoteFileName}"
             sftp.put(file.absolutePath, remote_file_path)
@@ -182,6 +186,21 @@ def deploy_generated_files(db: Session, files: list[SftpDeployFile]) -> SftpDepl
             transport.close()
         elif sock is not None:
             sock.close()
+
+
+def deploy_question_master_file(db: Session, local_path: str, remote_file_name: str) -> SftpDeployResult:
+    """Pushes one already-generated Question Master CSV to the active SFTP
+    deployment target's Question-Master remote path — a separate,
+    admin-configurable ingest folder from the one form files deploy to (same
+    host/credentials either way; see sftp_settings_service.py). Never raises
+    — same best-effort contract as `deploy_generated_files`."""
+    settings = get_sftp_deployment_settings(db)
+    target = settings.production if settings.activeEnvironment == "production" else settings.staging
+    return deploy_generated_files(
+        db,
+        [SftpDeployFile(absolutePath=local_path, remoteFileName=remote_file_name)],
+        remote_path=target.questionMasterRemotePath,
+    )
 
 
 def _load_private_key(path: str) -> paramiko.PKey:

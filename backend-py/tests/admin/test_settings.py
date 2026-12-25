@@ -311,6 +311,7 @@ class TestSftpDeploymentSettings:
                 "remotePath": "/incoming",
                 "apiEndpoint": "https://res5.africa2s.crm.samsung.com/ingest",
                 "resourceTrackingBaseUrl": "https://res5.africa2s.crm.samsung.com/res/tracking/",
+                "questionMasterRemotePath": "/incoming/ACC/Operations/QuestionMaster/ToProcess",
             },
             headers=admin_headers,
         )
@@ -331,6 +332,7 @@ class TestSftpDeploymentSettings:
             "remotePath": "/incoming",
             "apiEndpoint": "https://res5.africa2s.crm.samsung.com/ingest",
             "resourceTrackingBaseUrl": "https://res5.africa2s.crm.samsung.com/res/tracking/",
+            "questionMasterRemotePath": "/incoming/ACC/Operations/QuestionMaster/ToProcess",
         }
 
         found = client.patch(

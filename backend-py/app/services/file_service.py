@@ -84,3 +84,16 @@ def save_question_master_file(project_code: str, id: str, data: bytes) -> str:
     with open(absolute_path, "wb") as f:
         f.write(data)
     return relative_path
+
+
+def save_question_master_csv_file(project_code: str, id: str, data: bytes) -> str:
+    """Writes one Question Master version's plain, unencrypted CSV bytes to
+    disk (same rows as the .xlsx above) — this is the file an admin can push
+    to Adobe's SFTP QuestionMaster ingest folder. Returns the path relative
+    to UPLOAD_DIR, as stored in QuestionMasterVersions.csvFilePath."""
+    relative_path = os.path.join(question_master_dir(project_code, id), "question-master.csv")
+    absolute_path = absolute_file_path(relative_path)
+    os.makedirs(os.path.dirname(absolute_path), exist_ok=True)
+    with open(absolute_path, "wb") as f:
+        f.write(data)
+    return relative_path

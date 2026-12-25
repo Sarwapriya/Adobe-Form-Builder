@@ -23,6 +23,11 @@ SftpEnvironment = Literal["staging", "production"]
 
 DEFAULT_PORT = 22
 DEFAULT_REMOTE_PATH = "/incoming/ACC/Operations/HRForms/ToProcess"
+# Where a generated Question Master CSV is pushed (see
+# sftp_service.deploy_question_master_file) — a separate ingest folder from
+# the form files above, on the same host/credentials, independently
+# admin-editable per environment (Configuration > Deployment).
+DEFAULT_QUESTION_MASTER_REMOTE_PATH = "/incoming/ACC/Operations/QuestionMaster/ToProcess"
 
 # Adobe Campaign ingest endpoint baked into the published data file's
 # `param.apiEndpoint` (see form_builder_service._resolve_analytics_param_updates)
@@ -54,6 +59,9 @@ class SftpTargetConfig:
     remotePath: str
     apiEndpoint: str
     resourceTrackingBaseUrl: str
+    # Separate remote folder (same host/credentials) a Question Master CSV
+    # deploys to — see DEFAULT_QUESTION_MASTER_REMOTE_PATH above.
+    questionMasterRemotePath: str
 
 
 @dataclass
@@ -76,6 +84,7 @@ def _get_target(db: Session, environment: SftpEnvironment) -> SftpTargetConfig:
     remote_path = get_admin_setting(db, f"{prefix}RemotePath")
     api_endpoint = get_admin_setting(db, f"{prefix}ApiEndpoint")
     resource_tracking_base_url = get_admin_setting(db, f"{prefix}ResourceTrackingBaseUrl")
+    question_master_remote_path = get_admin_setting(db, f"{prefix}QuestionMasterRemotePath")
     try:
         port_num = int(port) if port else DEFAULT_PORT
     except ValueError:
@@ -88,6 +97,7 @@ def _get_target(db: Session, environment: SftpEnvironment) -> SftpTargetConfig:
         remotePath=remote_path or DEFAULT_REMOTE_PATH,
         apiEndpoint=api_endpoint or _DEFAULT_API_ENDPOINT[environment],
         resourceTrackingBaseUrl=resource_tracking_base_url or _DEFAULT_RESOURCE_TRACKING_BASE_URL[environment],
+        questionMasterRemotePath=question_master_remote_path or DEFAULT_QUESTION_MASTER_REMOTE_PATH,
     )
 
 
@@ -109,6 +119,9 @@ def save_sftp_target(db: Session, environment: SftpEnvironment, input: SftpTarge
     set_admin_setting(db, f"{prefix}ApiEndpoint", input.apiEndpoint or _DEFAULT_API_ENDPOINT[environment])
     set_admin_setting(
         db, f"{prefix}ResourceTrackingBaseUrl", input.resourceTrackingBaseUrl or _DEFAULT_RESOURCE_TRACKING_BASE_URL[environment]
+    )
+    set_admin_setting(
+        db, f"{prefix}QuestionMasterRemotePath", input.questionMasterRemotePath or DEFAULT_QUESTION_MASTER_REMOTE_PATH
     )
 
 

@@ -596,6 +596,11 @@ export interface SftpTargetConfig {
    * resolved at upload time against whichever environment is active, same
    * tradeoff apiEndpoint above already accepts. */
   resourceTrackingBaseUrl: string;
+  /** Remote SFTP folder a generated Question Master CSV deploys to for this
+   * environment — same host/credentials as `remotePath` above, but a
+   * separate, independently-editable ingest folder (see
+   * QuestionMasterPage.tsx / backend sftp_service.deploy_question_master_file). */
+  questionMasterRemotePath: string;
 }
 
 export interface SftpTargetView extends SftpTargetConfig {

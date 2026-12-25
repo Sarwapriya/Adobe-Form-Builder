@@ -27,10 +27,13 @@ import ListAltIcon from "@mui/icons-material/ListAlt";
 import DownloadIcon from "@mui/icons-material/Download";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import { ApiError } from "../api/apiClient";
 import { listAllProjectCodes, type ProjectCode } from "../api/adminApi";
 import {
+  deployQuestionMasterVersion,
   downloadQuestionMasterVersion,
+  downloadQuestionMasterVersionCsv,
   generateQuestionMaster,
   getQuestionMasterReadiness,
   listQuestionMasterVersions,
@@ -64,6 +67,8 @@ export function QuestionMasterPage() {
   const [generating, setGenerating] = useState(false);
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadingCsvId, setDownloadingCsvId] = useState<string | null>(null);
+  const [deployingId, setDeployingId] = useState<string | null>(null);
 
   // Shown once, right when an admin picks a project code that isn't locked yet —
   // the inline "isn't locked" Alerts further down stay as a persistent reminder
@@ -138,6 +143,42 @@ export function QuestionMasterPage() {
       showToast(err instanceof ApiError ? err.message : "Download failed", "error");
     } finally {
       setDownloadingId(null);
+    }
+  }
+
+  async function handleDownloadCsv(version: QuestionMasterVersion) {
+    setDownloadingCsvId(version.id);
+    try {
+      const blob = await downloadQuestionMasterVersionCsv(version.id);
+      downloadBlob(blob, `QuestionMaster_${version.projectCode}_v${version.version}.csv`);
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Download failed", "error");
+    } finally {
+      setDownloadingCsvId(null);
+    }
+  }
+
+  async function handleDeploy(version: QuestionMasterVersion) {
+    if (
+      !window.confirm(
+        `Push QuestionMaster_${version.projectCode}_v${version.version}.csv to the active SFTP environment's Question Master folder now?`,
+      )
+    ) {
+      return;
+    }
+    setDeployingId(version.id);
+    try {
+      const { version: updated, deployment } = await deployQuestionMasterVersion(version.id);
+      setVersions((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+      if (deployment.ok) {
+        showToast(`Deployed to ${deployment.environment ?? "the active environment"}.`, "success");
+      } else {
+        showToast(deployment.error || "Deploy failed", "error");
+      }
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Deploy failed", "error");
+    } finally {
+      setDeployingId(null);
     }
   }
 
@@ -285,7 +326,8 @@ export function QuestionMasterPage() {
                       <TableCell>Subsidiaries</TableCell>
                       <TableCell>Rows</TableCell>
                       <TableCell>Generated</TableCell>
-                      <TableCell align="right">Download</TableCell>
+                      <TableCell>Last deploy</TableCell>
+                      <TableCell align="right">Actions</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -296,11 +338,51 @@ export function QuestionMasterPage() {
                         <TableCell>{v.subsidiaryCount}</TableCell>
                         <TableCell>{v.totalRows}</TableCell>
                         <TableCell>{new Date(v.generatedAt).toLocaleString()}</TableCell>
+                        <TableCell>
+                          {v.lastDeployedAt ? (
+                            <Chip
+                              size="small"
+                              color="success"
+                              variant="outlined"
+                              label={`${v.lastDeployEnvironment ?? "?"} · ${new Date(v.lastDeployedAt).toLocaleString()}`}
+                            />
+                          ) : (
+                            <Typography variant="body2" color="text.secondary">
+                              Not deployed
+                            </Typography>
+                          )}
+                        </TableCell>
                         <TableCell align="right">
-                          <Tooltip title="Download">
+                          <Tooltip title="Download .xlsx">
                             <span>
                               <IconButton size="small" disabled={downloadingId === v.id} onClick={() => handleDownload(v)}>
                                 <DownloadIcon fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                          <Tooltip title={v.csvAvailable ? "Download .csv" : "No CSV for this version — regenerate to get one"}>
+                            <span>
+                              <IconButton
+                                size="small"
+                                disabled={!v.csvAvailable || downloadingCsvId === v.id}
+                                onClick={() => handleDownloadCsv(v)}
+                              >
+                                <Typography variant="caption" sx={{ fontWeight: 700, px: 0.25 }}>
+                                  CSV
+                                </Typography>
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                          <Tooltip
+                            title={
+                              v.csvAvailable
+                                ? "Deploy CSV to the active SFTP environment's Question Master folder"
+                                : "No CSV for this version — regenerate to get one"
+                            }
+                          >
+                            <span>
+                              <IconButton size="small" disabled={!v.csvAvailable || deployingId === v.id} onClick={() => handleDeploy(v)}>
+                                <CloudUploadIcon fontSize="small" />
                               </IconButton>
                             </span>
                           </Tooltip>

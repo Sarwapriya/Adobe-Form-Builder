@@ -39,6 +39,21 @@ export interface QuestionMasterVersion {
   generatedByUserId: string;
   generatedAt: string;
   source: QuestionMasterSource;
+  /** True once this version has a plain CSV alongside its .xlsx — only false for
+   * a version generated before the CSV/SFTP-deploy feature existed. */
+  csvAvailable: boolean;
+  /** When this version was last successfully pushed over SFTP, or null if never. */
+  lastDeployedAt: string | null;
+  /** Which SFTP environment ("staging"/"production") that last successful deploy
+   * targeted, or null if never deployed. */
+  lastDeployEnvironment: "staging" | "production" | null;
+}
+
+export interface QuestionMasterDeployResult {
+  ok: boolean;
+  filesDeployed: number;
+  error: string | null;
+  environment: "staging" | "production" | null;
 }
 
 /** GET /api/v1/admin/question-master/readiness?projectCode= — every active
@@ -69,4 +84,23 @@ export function listQuestionMasterVersions(projectCode: string): Promise<Questio
  * one version. */
 export function downloadQuestionMasterVersion(id: string): Promise<Blob> {
   return apiClient.getBlob(`/api/v1/admin/question-master/versions/${id}/download`);
+}
+
+/** GET /api/v1/admin/question-master/versions/:id/download-csv — the plain,
+ * unencrypted CSV counterpart of the .xlsx above (same rows) — the format Adobe's
+ * SFTP QuestionMaster ingest folder expects. */
+export function downloadQuestionMasterVersionCsv(id: string): Promise<Blob> {
+  return apiClient.getBlob(`/api/v1/admin/question-master/versions/${id}/download-csv`);
+}
+
+/** POST /api/v1/admin/question-master/versions/:id/deploy — pushes this version's
+ * CSV straight to the active SFTP target's Question Master remote path
+ * (Configuration > Deployment; see backend questionMasterService.deployVersion). */
+export interface QuestionMasterDeployResponse {
+  version: QuestionMasterVersion;
+  deployment: QuestionMasterDeployResult;
+}
+
+export function deployQuestionMasterVersion(id: string): Promise<QuestionMasterDeployResponse> {
+  return apiClient.post<QuestionMasterDeployResponse>(`/api/v1/admin/question-master/versions/${id}/deploy`);
 }

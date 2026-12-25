@@ -9,7 +9,8 @@ place of the `xlsx` npm package.
 
 from __future__ import annotations
 
-from io import BytesIO
+import csv
+from io import BytesIO, StringIO
 
 from openpyxl import Workbook
 
@@ -46,3 +47,16 @@ def build_question_master_workbook(rows: list[QuestionMasterRow]) -> bytes:
     buffer = BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+def build_question_master_csv(rows: list[QuestionMasterRow]) -> bytes:
+    """Same rows/column order as `build_question_master_workbook`, as a plain
+    UTF-8 CSV instead of an `.xlsx` — this is the file pushed to Adobe's SFTP
+    QuestionMaster ingest folder (see sftp_service.deploy_question_master_file),
+    which expects a readable, unencrypted CSV rather than a spreadsheet."""
+    buffer = StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(_COLUMNS)
+    for row in rows:
+        writer.writerow([row[column] for column in _COLUMNS])
+    return buffer.getvalue().encode("utf-8")

@@ -65,6 +65,7 @@ function SftpTargetPanel({
         remotePath: form.remotePath,
         apiEndpoint: form.apiEndpoint,
         resourceTrackingBaseUrl: form.resourceTrackingBaseUrl,
+        questionMasterRemotePath: form.questionMasterRemotePath,
       });
       onSaved(settings);
       showToast("Saved.", "success");
@@ -148,6 +149,23 @@ function SftpTargetPanel({
 
         <Divider sx={{ my: 1.5 }}>
           <Typography variant="caption" color="text.secondary">
+            Question Master
+          </Typography>
+        </Divider>
+        <Stack spacing={1.5} sx={{ mb: 1.5 }}>
+          <TextField
+            label="Question Master Remote Path"
+            size="small"
+            value={form.questionMasterRemotePath}
+            onChange={(e) => setForm((f) => ({ ...f, questionMasterRemotePath: e.target.value }))}
+            required
+            placeholder="/incoming/ACC/Operations/QuestionMaster/ToProcess"
+            helperText="Where a generated Question Master CSV deploys to, on the same host/credentials above (see the Question Master page's Deploy action)"
+          />
+        </Stack>
+
+        <Divider sx={{ my: 1.5 }}>
+          <Typography variant="caption" color="text.secondary">
             Uploaded documents
           </Typography>
         </Divider>
@@ -173,6 +191,7 @@ function SftpTargetPanel({
             !form.privateKeyPath.trim() ||
             !form.apiEndpoint.trim() ||
             !form.resourceTrackingBaseUrl.trim() ||
+            !form.questionMasterRemotePath.trim() ||
             saving
           }
         >
