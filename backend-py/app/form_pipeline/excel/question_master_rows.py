@@ -220,19 +220,11 @@ def _build_profile_field_rows(fields: ProfileFieldSet, locale: LocaleCode, defau
             answer_text_alias="COUNTRY",
         )
     )
-    if fields.termsAndConditions:
-        rows.append(
-            _self_referential_row(
-                question_code="TERMS_AND_CONDITIONS",
-                question_text_full=resolve_localized_text(fields.termsAndConditions.textByLocale, locale, default_locale),
-                question_text_alias="termsAndConditions",
-                mandatory_yn="Y",
-                local_yn="Standard",
-                type="Free text",
-                answer_code="termsAndConditionsLink",
-                answer_text_alias="termsAndConditions",
-            )
-        )
+    # Terms & Conditions is deliberately NOT exported here — it's just an
+    # informational link, not something the reference Question Masters ever
+    # listed as a question/answer row (confirmed against
+    # QuestionMaster_CE1H27_v1.xlsx, which has no TERMS_AND_CONDITIONS row
+    # for any subsidiary).
     for consent in fields.additionalConsents or []:
         rows.append(
             _self_referential_row(

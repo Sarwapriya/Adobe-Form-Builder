@@ -121,7 +121,6 @@ def test_classifies_local_yn_correctly():
     assert by_code["lastName"]["local_yn"] == "Standard"
     assert by_code["email"]["local_yn"] == "Standard"
     assert by_code["MKT_AGE_YN"]["local_yn"] == "Standard"
-    assert by_code["termsAndConditionsLink"]["local_yn"] == "Standard"
     assert by_code["consentExtra1"]["local_yn"] == "Standard"
 
 
@@ -164,7 +163,6 @@ def test_sets_type_per_field_kind():
     en_rows = [r for r in rows if r["locale"] == "en_GB"]
     by_code = {r["question_code"]: r for r in en_rows}
     assert by_code["FIRSTNAME"]["type"] == "Free text"
-    assert by_code["TERMS_AND_CONDITIONS"]["type"] == "Free text"
     assert by_code["PRIVACY POLICY_YN"]["type"] == "checkbox"
     assert by_code["MKT_AGE_YN"]["type"] == "checkbox"
     assert by_code["consentExtra1"]["type"] == "checkbox"
@@ -195,11 +193,18 @@ def test_caps_every_cell_at_255_characters():
 
 def test_omits_rows_for_absent_optional_fields():
     form = _sample_form()
-    form.fields.termsAndConditions = None
     form.fields.additionalConsents = None
     no_extras = build_question_master_rows(form, "MX", "F2H26")
-    assert not any(r["question_code"] == "TERMS_AND_CONDITIONS" for r in no_extras)
     assert not any(r["question_code"] == "consentExtra1" for r in no_extras)
+
+
+def test_never_exports_a_terms_and_conditions_row():
+    # _sample_form() has fields.termsAndConditions configured -- it's just an
+    # informational link, not a question/answer row the reference Question
+    # Masters ever listed, so it must never appear here regardless.
+    rows = build_question_master_rows(_sample_form(), "MX", "F2H26")
+    assert not any(r["question_code"] == "TERMS_AND_CONDITIONS" for r in rows)
+    assert not any(r["answer_code"] == "termsAndConditionsLink" for r in rows)
 
 
 def test_question_count_row_is_first_per_locale_and_counts_actual_questions():

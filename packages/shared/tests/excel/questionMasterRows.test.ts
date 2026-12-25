@@ -119,7 +119,6 @@ describe("buildQuestionMasterRows", () => {
     expect(byCode["lastName"].local_yn).toBe("Standard");
     expect(byCode["email"].local_yn).toBe("Standard");
     expect(byCode["MKT_AGE_YN"].local_yn).toBe("Standard");
-    expect(byCode["termsAndConditionsLink"].local_yn).toBe("Standard");
     expect(byCode["consentExtra1"].local_yn).toBe("Standard");
   });
 
@@ -158,10 +157,9 @@ describe("buildQuestionMasterRows", () => {
     expect(byCode["HPP_CODE"].answer_code).toBe("mobileNumber");
   });
 
-  it("sets type: Free text for name/email/mobile/T&C, checkbox for privacy/marketing/consents, dropdown for country", () => {
+  it("sets type: Free text for name/email/mobile, checkbox for privacy/marketing/consents, dropdown for country", () => {
     const byCode = Object.fromEntries(enRows.map((r) => [r.question_code, r]));
     expect(byCode["FIRSTNAME"].type).toBe("Free text");
-    expect(byCode["TERMS_AND_CONDITIONS"].type).toBe("Free text");
     expect(byCode["PRIVACY POLICY_YN"].type).toBe("checkbox");
     expect(byCode["MKT_AGE_YN"].type).toBe("checkbox");
     expect(byCode["consentExtra1"].type).toBe("checkbox");
@@ -193,11 +191,17 @@ describe("buildQuestionMasterRows", () => {
 
   it("omits rows for absent optional fields entirely (presence-driven, not blank rows)", () => {
     const form = sampleForm();
-    delete form.fields.termsAndConditions;
     delete form.fields.additionalConsents;
     const noExtras = buildQuestionMasterRows(form, "MX", "F2H26");
-    expect(noExtras.some((r) => r.question_code === "TERMS_AND_CONDITIONS")).toBe(false);
     expect(noExtras.some((r) => r.question_code === "consentExtra1")).toBe(false);
+  });
+
+  it("never exports a Terms and Conditions row, even when the field is configured", () => {
+    // sampleForm() has fields.termsAndConditions set -- it's just an informational
+    // link, not a question/answer row the reference Question Masters ever listed,
+    // so it must never appear here regardless.
+    expect(rows.some((r) => r.question_code === "TERMS_AND_CONDITIONS")).toBe(false);
+    expect(rows.some((r) => r.answer_code === "termsAndConditionsLink")).toBe(false);
   });
 
   it("puts a fixed Question Count row first in each locale's block, counting actual questions", () => {
