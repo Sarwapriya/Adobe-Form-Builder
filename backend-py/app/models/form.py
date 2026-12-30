@@ -52,6 +52,12 @@ class Form(Base):
     # again and re-stamps both.
     lastDeployedVersionId: Mapped[Optional[str]] = uuid_col(nullable=True)
     lastDeployedAt: Mapped[Optional[object]] = datetimeoffset_nullable()
+    # Which SFTP environment ("staging"/"production") the deploy above
+    # actually targeted — see form_builder_service.get_deployed_links, the
+    # "Campaign Links" popup's data source, which uses this (not whichever
+    # environment happens to be active right now) to pick the right
+    # resourceTrackingBaseUrl.
+    lastDeployEnvironment: Mapped[Optional[str]] = nvarchar(20, nullable=True)
     isDeleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     createdByUserId: Mapped[str] = uuid_col()
     createdAt = datetimeoffset_now()

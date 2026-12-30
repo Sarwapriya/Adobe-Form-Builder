@@ -4,6 +4,10 @@ import {
   Button,
   Chip,
   Collapse,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   LinearProgress,
   Link,
   Paper,
@@ -22,11 +26,14 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import CancelIcon from "@mui/icons-material/Cancel";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
+import LinkIcon from "@mui/icons-material/Link";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { ApiError } from "../../api/apiClient";
-import { getResourceChecks, startResourceCheck, type ResourceCheck } from "../../api/formBuilderApi";
+import { getDeployedLinks, getResourceChecks, startResourceCheck, type DeployedLinksResponse, type ResourceCheck } from "../../api/formBuilderApi";
 import { useFormBuilderStore } from "../../store/formBuilderStore";
 import { SectionHeader } from "../common/SectionHeader";
 import { showToast } from "../../store/toastStore";
+import { useResponsiveDialogProps } from "../../hooks/useResponsiveDialog";
 
 const ACTIVE_POLL_MS = 15_000;
 const IDLE_POLL_MS = 60_000;
@@ -133,6 +140,121 @@ function ResultsTable({ check }: { check: ResourceCheck }) {
 }
 
 /**
+ * "Campaign Links" popup — every FF/OC page actually pushed to Adobe on this
+ * form's last successful Deploy, one row per locale (its FF and OC pages
+ * side by side), as a live clickable tracking URL built from whichever SFTP
+ * environment that deploy actually targeted (Form.lastDeployEnvironment) —
+ * see backend form_builder_service.get_deployed_links. Fetches fresh on
+ * every open rather than caching, so it always reflects the latest deploy.
+ */
+function CampaignLinksDialog({ formId, open, onClose }: { formId: string; open: boolean; onClose: () => void }) {
+  const responsiveDialogProps = useResponsiveDialogProps();
+  const [data, setData] = useState<DeployedLinksResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [notDeployed, setNotDeployed] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setLoading(true);
+    setNotDeployed(false);
+    setData(null);
+    getDeployedLinks(formId)
+      .then(setData)
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 409) {
+          setNotDeployed(true);
+        } else {
+          showToast(err instanceof ApiError ? err.message : "Failed to load campaign links", "error");
+        }
+      })
+      .finally(() => setLoading(false));
+  }, [open, formId]);
+
+  return (
+    <Dialog {...responsiveDialogProps} open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Campaign Links</DialogTitle>
+      <DialogContent>
+        {loading && <LinearProgress sx={{ borderRadius: 1, mb: 2 }} />}
+        {!loading && notDeployed && (
+          <Typography variant="body2" color="text.secondary">
+            This campaign hasn't been deployed yet — click "Deploy" above first.
+          </Typography>
+        )}
+        {!loading && data && (
+          <Stack spacing={1.5}>
+            <Chip
+              size="small"
+              label={data.environment === "production" ? "Production" : "Staging"}
+              color={data.environment === "production" ? "warning" : "default"}
+              sx={{ alignSelf: "flex-start" }}
+            />
+            {data.links.length === 0 ? (
+              <Typography variant="body2" color="text.secondary">
+                No deployed pages found for this campaign.
+              </Typography>
+            ) : (
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Locale / file</TableCell>
+                      <TableCell align="center">Full Form</TableCell>
+                      <TableCell align="center">One-Click</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {data.links.map((link) => (
+                      <TableRow key={link.label} hover>
+                        <TableCell sx={{ fontFamily: "monospace", fontSize: 12, wordBreak: "break-all" }}>{link.label}</TableCell>
+                        <TableCell align="center">
+                          {link.ffUrl ? (
+                            <Link
+                              href={link.ffUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}
+                            >
+                              FF <OpenInNewIcon sx={{ fontSize: 14 }} />
+                            </Link>
+                          ) : (
+                            <Typography variant="caption" color="text.secondary">
+                              —
+                            </Typography>
+                          )}
+                        </TableCell>
+                        <TableCell align="center">
+                          {link.ocUrl ? (
+                            <Link
+                              href={link.ocUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}
+                            >
+                              OC <OpenInNewIcon sx={{ fontSize: 14 }} />
+                            </Link>
+                          ) : (
+                            <Typography variant="caption" color="text.secondary">
+                              —
+                            </Typography>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
  * "Adobe server availability" for a published form — the one place this app
  * pushes anything to Adobe over SFTP, via its own "Deploy" button (top of
  * this panel, enabled once the form is published). After each successful
@@ -157,6 +279,7 @@ export function ResourceCheckPanel({ formId }: { formId: string }) {
   const [loaded, setLoaded] = useState(false);
   const [starting, setStarting] = useState(false);
   const [expanded, setExpanded] = useState<boolean | null>(null);
+  const [linksOpen, setLinksOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -239,9 +362,19 @@ export function ResourceCheckPanel({ formId }: { formId: string }) {
             >
               {starting ? "Starting…" : "Check now"}
             </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<LinkIcon />}
+              disabled={status !== "published"}
+              onClick={() => setLinksOpen(true)}
+            >
+              Campaign Links
+            </Button>
           </Stack>
         }
       />
+      <CampaignLinksDialog formId={formId} open={linksOpen} onClose={() => setLinksOpen(false)} />
 
       {!latest ? (
         <Typography variant="body2" color="text.secondary">

@@ -304,6 +304,31 @@ export function startResourceCheck(formId: string): Promise<ResourceCheck> {
   return apiClient.post<ResourceCheck>(`/api/v1/admin/forms/${formId}/resource-checks`);
 }
 
+export interface DeployedLinkGroup {
+  /** The deployed file name with its _FF.html/_OC.html suffix removed — one row per
+   * locale (and project/variant naming), not a translated display label. */
+  label: string;
+  /** Null only if this variant wasn't enabled/deployed for this locale. */
+  ffUrl: string | null;
+  ocUrl: string | null;
+}
+
+export interface DeployedLinksResponse {
+  /** Which SFTP environment the form's last successful Deploy actually targeted —
+   * the links below are built from that environment's resourceTrackingBaseUrl, not
+   * necessarily whichever environment is active right now. */
+  environment: "staging" | "production";
+  /** One entry per locale, sorted by file-name prefix. */
+  links: DeployedLinkGroup[];
+}
+
+/** "Campaign Links" popup (Configuration page) — every FF/OC page actually pushed to
+ * Adobe on this form's last successful deploy, as a live tracking URL. 409s if the
+ * form has never been deployed. */
+export function getDeployedLinks(formId: string): Promise<DeployedLinksResponse> {
+  return apiClient.get<DeployedLinksResponse>(`/api/v1/admin/forms/${formId}/deployed-links`);
+}
+
 export function unpublishForm(formId: string): Promise<void> {
   return apiClient.post<void>(`/api/v1/admin/forms/${formId}/unpublish`);
 }

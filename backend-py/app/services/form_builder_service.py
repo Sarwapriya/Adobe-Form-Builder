@@ -1206,9 +1206,14 @@ def deploy_form(db: Session, form_id: str, user_id: str) -> dict[str, Any]:
     # when — see Form.lastDeployedVersionId's own doc comment. This is what
     # is_edit_locked_post_deploy checks, not status=="published" alone, so a
     # subsidiary's edit window only closes once this really happened.
+    # lastDeployEnvironment is which SFTP environment (staging/production)
+    # THIS deploy actually targeted — read by get_deployed_links below so the
+    # "Campaign Links" popup always points at the links that are actually
+    # live, even if the active environment is switched afterward.
     if deployment.ok:
         form.lastDeployedVersionId = form.publishedVersionId
         form.lastDeployedAt = _now()
+        form.lastDeployEnvironment = deployment.environment
         db.commit()
 
     # Once Adobe has had time to pick the files up, check they're actually
@@ -1221,6 +1226,51 @@ def deploy_form(db: Session, form_id: str, user_id: str) -> dict[str, Any]:
         )
 
     return {"outcome": "ok", "deployment": deployment}
+
+
+def get_deployed_links(db: Session, form_id: str) -> dict[str, Any]:
+    """The admin-facing "Campaign Links" popup's data: every FF/OC HTML page
+    actually pushed to Adobe on this form's last successful deploy, as a
+    live tracking URL -- one group per locale (its FF and OC pages share a
+    row). Uses the SFTP environment and resourceTrackingBaseUrl THAT DEPLOY
+    actually targeted (Form.lastDeployEnvironment), not necessarily whichever
+    environment is active right now -- so switching the active environment
+    later never changes what this shows for an already-deployed campaign."""
+    form = db.execute(select(Form).where(Form.id == form_id, Form.isDeleted == False)).scalar_one_or_none()  # noqa: E712
+    if form is None:
+        return {"outcome": "not_found"}
+    if not form.lastDeployedVersionId or not form.lastDeployEnvironment:
+        return {"outcome": "not_deployed"}
+
+    deployment_settings = sftp_settings_service.get_sftp_deployment_settings(db)
+    target = (
+        deployment_settings.production if form.lastDeployEnvironment == "production" else deployment_settings.staging
+    )
+    base_url = target.resourceTrackingBaseUrl.rstrip("/")
+
+    html_files = list(
+        db.execute(
+            select(GeneratedFileEntity).where(
+                GeneratedFileEntity.formVersionId == form.lastDeployedVersionId,
+                GeneratedFileEntity.fileType == "html",
+            )
+        ).scalars()
+    )
+
+    groups: dict[str, dict[str, Any]] = {}
+    for f in html_files:
+        name = f.fileName
+        if name.endswith("_FF.html"):
+            key, variant = name[: -len("_FF.html")], "ffUrl"
+        elif name.endswith("_OC.html"):
+            key, variant = name[: -len("_OC.html")], "ocUrl"
+        else:
+            continue
+        group = groups.setdefault(key, {"label": key, "ffUrl": None, "ocUrl": None})
+        group[variant] = f"{base_url}/{name}"
+
+    links = sorted(groups.values(), key=lambda g: g["label"])
+    return {"outcome": "ok", "environment": form.lastDeployEnvironment, "links": links}
 
 
 def _serialize_generated_file(f: GeneratedFileEntity) -> dict[str, Any]:

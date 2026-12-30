@@ -156,6 +156,19 @@ def deploy_form(id: str, db: Session = Depends(get_db), auth: dict = Depends(req
     return {"deployment": result["deployment"]}
 
 
+@router.get("/{id}/deployed-links")
+def get_deployed_links(id: str, db: Session = Depends(get_db)) -> dict:
+    """"Campaign Links" popup data (Configuration page) — every FF/OC HTML
+    page actually pushed to Adobe on this form's last successful deploy, as
+    a live tracking URL (see form_builder_service.get_deployed_links)."""
+    result = form_builder_service.get_deployed_links(db, id)
+    if result["outcome"] == "not_found":
+        raise HTTPException(status_code=404, detail="form not found")
+    if result["outcome"] == "not_deployed":
+        raise HTTPException(status_code=409, detail="this campaign has not been deployed yet")
+    return {"environment": result["environment"], "links": result["links"]}
+
+
 @router.post("/{id}/consent-documents")
 async def upload_consent_document(
     id: str,

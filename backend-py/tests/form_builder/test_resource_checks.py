@@ -362,6 +362,35 @@ def test_deploy_404s_for_an_unknown_form(client, admin_headers):
     assert client.post(f"/api/v1/admin/forms/{uuid.uuid4()}/deploy", headers=admin_headers).status_code == 404
 
 
+# --- "Campaign Links" popup -----------------------------------------------------------
+
+def test_deployed_links_group_ff_and_oc_by_locale_under_the_deployed_environments_base_url(
+    client, db_session, admin_headers, subsidiary_row, deploy_ok
+):
+    form_id = create_and_publish_admin_form(client, admin_headers, subsidiary_row.name)
+    assert client.post(f"/api/v1/admin/forms/{form_id}/deploy", headers=admin_headers).status_code == 200
+
+    resp = client.get(f"/api/v1/admin/forms/{form_id}/deployed-links", headers=admin_headers)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["environment"] == "staging"  # deploy_ok fixture deploys as "staging"
+    assert len(body["links"]) >= 1
+    for link in body["links"]:
+        assert link["ffUrl"] is not None and link["ffUrl"].startswith("https://res5.africa2s.crm.samsung.com/res/tracking/")
+        assert link["ffUrl"].endswith("_FF.html")
+        assert link["ocUrl"] is not None and link["ocUrl"].startswith("https://res5.africa2s.crm.samsung.com/res/tracking/")
+        assert link["ocUrl"].endswith("_OC.html")
+
+
+def test_deployed_links_requires_the_form_to_have_been_deployed(client, db_session, admin_headers, subsidiary_row):
+    form_id = create_and_publish_admin_form(client, admin_headers, subsidiary_row.name)  # published, never deployed
+    assert client.get(f"/api/v1/admin/forms/{form_id}/deployed-links", headers=admin_headers).status_code == 409
+
+
+def test_deployed_links_404s_for_an_unknown_form(client, admin_headers):
+    assert client.get(f"/api/v1/admin/forms/{uuid.uuid4()}/deployed-links", headers=admin_headers).status_code == 404
+
+
 def test_check_now_runs_in_background(client, db_session, admin_headers, subsidiary_row, monkeypatch, fake_http, sent_emails):
     import app.utils.background as background
 
